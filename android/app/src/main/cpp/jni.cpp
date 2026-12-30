@@ -151,14 +151,20 @@ NATIVE(void, stop)(JNIEnv* env, jobject, jlong player) {
     delete p;
 }
 
-NATIVE(void, setPad)(JNIEnv*, jobject, jlong player, jint buttons, jint l2, jint r2, jint lx, jint ly, jint rx, jint ry) {
+NATIVE(void, setPad)(JNIEnv* env, jobject, jlong player, jint buttons, jint l2, jint r2, jintArray sticks,
+                     jintArray fingers) {
+    jint at[4] = {}, touch[2] = {-1, -1};
+    env->GetIntArrayRegion(sticks, 0, 4, at);
+    env->GetIntArrayRegion(fingers, 0, 2, touch);
     PadState s;
     s.buttons = static_cast<uint32_t>(buttons);
     s.l2 = static_cast<uint8_t>(l2);
     s.r2 = static_cast<uint8_t>(r2);
-    s.leftX = static_cast<int16_t>(lx);
-    s.leftY = static_cast<int16_t>(ly);
-    s.rightX = static_cast<int16_t>(rx);
-    s.rightY = static_cast<int16_t>(ry);
+    s.leftX = static_cast<int16_t>(at[0]);
+    s.leftY = static_cast<int16_t>(at[1]);
+    s.rightX = static_cast<int16_t>(at[2]);
+    s.rightY = static_cast<int16_t>(at[3]);
+    for (int i = 0; i < 2; ++i)  // see Pad.finger in Pad.kt
+        if (touch[i] >= 0) s.fingers[i] = {true, static_cast<uint16_t>(touch[i] >> 16), static_cast<uint16_t>(touch[i])};
     reinterpret_cast<Player*>(player)->session.setPad(s);
 }

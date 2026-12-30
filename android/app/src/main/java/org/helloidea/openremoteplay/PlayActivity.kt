@@ -2,6 +2,7 @@ package org.helloidea.openremoteplay
 
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -27,6 +28,7 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
     private val main = Handler(Looper.getMainLooper())
     private lateinit var status: TextView
     private lateinit var picture: SurfaceView
+    private lateinit var controls: TouchControls
     @Volatile private var wanted = false
     private var player = 0L  // set by the worker, under the lock
     private val lock = Any()
@@ -37,10 +39,18 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         picture = SurfaceView(this)
         picture.holder.addCallback(this)
+        picture.isFocusable = true
+        picture.setOnCapturedPointerListener { _, e -> onTouchpad(e) }
+        controls = TouchControls(this) { touched = it; send() }
+        // A TV has no use for them, nor has a phone with a controller.
+        controls.visibility = if (packageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN) &&
+            InputDevice.getDeviceIds().none { id -> InputDevice.getDevice(id)?.let { isController(it.sources) } == true }
+        ) View.VISIBLE else View.GONE
         status = TextView(this).apply { textSize = 20f; gravity = Gravity.CENTER }
         setContentView(FrameLayout(this).apply {
             addView(picture, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
             addView(status, FrameLayout.LayoutParams(-1, -1))
+            addView(controls, FrameLayout.LayoutParams(-1, -1))
             addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ -> fit(r - l, b - t) }
         })
     }
@@ -61,6 +71,7 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
         if (focused) window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
             View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
         else releaseAll()
+        if (focused) picture.requestPointerCapture()
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
@@ -155,15 +166,23 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
 
     // --- The controller ---------------------------------------------------
 
-    private var buttons = 0
+    private val held = Pad()  // by the controller
     private var hat = 0
-    private var l2 = 0
-    private var r2 = 0
-    private val sticks = IntArray(4)
+    private var touched = Pad()  // on the screen
+    private val both = Pad()
     @Volatile private var controller: InputDevice? = null
 
     private fun send() = synchronized(lock) {
-        if (player != 0L) Native.setPad(player, buttons or hat, l2, r2, sticks[0], sticks[1], sticks[2], sticks[3])
+        Pad.merge(held, touched, both)
+        if (player != 0L) Native.setPad(player, both.buttons or hat, both.l2, both.r2, both.sticks, both.fingers)
+    }
+
+    /** With a controller in hand, the buttons on the screen only get in the way. */
+    private fun useController(device: InputDevice?) {
+        controller = device
+        if (controls.visibility != View.VISIBLE) return
+        controls.reset()
+        controls.visibility = View.GONE
     }
 
     @Suppress("DEPRECATION")  // what replaced it begins with Android 12
@@ -176,9 +195,34 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
     }
 
     private fun releaseAll() {
-        buttons = 0; hat = 0; l2 = 0; r2 = 0
-        sticks.fill(0)
+        held.clear()
+        hat = 0
+        controls.reset()
+    }
+
+    /**
+     * The touchpad of Sony's controllers is a pointer of its own. Captured, it tells
+     * where the fingers are instead of moving a cursor around.
+     */
+    private fun onTouchpad(e: MotionEvent): Boolean {
+        val device = e.device ?: return false
+        if (e.source and InputDevice.SOURCE_TOUCHPAD != InputDevice.SOURCE_TOUCHPAD) return false
+        val x = device.getMotionRange(MotionEvent.AXIS_X, e.source) ?: return false
+        val y = device.getMotionRange(MotionEvent.AXIS_Y, e.source) ?: return false
+        held.fingers.fill(-1)
+        val lifted = when (e.actionMasked) {
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_UP -> e.actionIndex
+            else -> -1
+        }
+        for (i in 0 until e.pointerCount) {
+            val id = e.getPointerId(i)
+            if (i != lifted && id < 2)
+                held.fingers[id] = Pad.finger((e.getX(i) - x.min) / x.range, (e.getY(i) - y.min) / y.range)
+        }
+        held.buttons = if (e.buttonState and MotionEvent.BUTTON_PRIMARY != 0) held.buttons or Pad.TOUCHPAD
+        else held.buttons and Pad.TOUCHPAD.inv()
         send()
+        return true
     }
 
     private fun isController(source: Int) =
@@ -191,17 +235,17 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
             if (event.keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) leave("")
             return if (event.keyCode == KeyEvent.KEYCODE_BACK) true else super.dispatchKeyEvent(event)
         }
-        controller = event.device
+        useController(event.device)
         val down = event.action == KeyEvent.ACTION_DOWN
         if (event.repeatCount > 0) return true
         when (button) {
             // Triggers that tell how far they are come as motion, too.
-            L2 -> if (event.device?.let { hasTrigger(it) } != true) l2 = if (down) 255 else 0
-            R2 -> if (event.device?.let { hasTrigger(it) } != true) r2 = if (down) 255 else 0
-            else -> buttons = if (down) buttons or button else buttons and button.inv()
+            L2 -> if (event.device?.let { hasTrigger(it) } != true) held.l2 = if (down) 255 else 0
+            R2 -> if (event.device?.let { hasTrigger(it) } != true) held.r2 = if (down) 255 else 0
+            else -> held.buttons = if (down) held.buttons or button else held.buttons and button.inv()
         }
         send()
-        if (buttons and LEAVE == LEAVE) leave("")
+        if (held.buttons and LEAVE == LEAVE) leave("")
         return true
     }
 
@@ -211,47 +255,41 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
     override fun dispatchGenericMotionEvent(e: MotionEvent): Boolean {
         if (e.source and InputDevice.SOURCE_JOYSTICK != InputDevice.SOURCE_JOYSTICK || e.action != MotionEvent.ACTION_MOVE)
             return super.dispatchGenericMotionEvent(e)
+        // Resting sticks still send a little: only a real push counts as using it.
+        if (AXES.any { abs(e.getAxisValue(it)) > .4f }) useController(e.device)
         AXES.forEachIndexed { i, axis ->
             val v = e.getAxisValue(axis)
             val still = e.device?.getMotionRange(axis, e.source)?.flat ?: 0f
-            sticks[i] = if (abs(v) <= still) 0 else (v * 32767).roundToInt().coerceIn(-32767, 32767)
+            held.sticks[i] = if (abs(v) <= still) 0 else (v * 32767).roundToInt().coerceIn(-32767, 32767)
         }
         if (e.device?.let(::hasTrigger) == true) {
             fun pull(a: Int, b: Int) = (maxOf(e.getAxisValue(a), e.getAxisValue(b)) * 255).roundToInt().coerceIn(0, 255)
-            l2 = pull(MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_BRAKE)
-            r2 = pull(MotionEvent.AXIS_RTRIGGER, MotionEvent.AXIS_GAS)
+            held.l2 = pull(MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_BRAKE)
+            held.r2 = pull(MotionEvent.AXIS_RTRIGGER, MotionEvent.AXIS_GAS)
         }
         val x = e.getAxisValue(MotionEvent.AXIS_HAT_X)
         val y = e.getAxisValue(MotionEvent.AXIS_HAT_Y)
-        hat = (if (x < -.5f) LEFT else 0) or (if (x > .5f) RIGHT else 0) or
-            (if (y < -.5f) UP else 0) or (if (y > .5f) DOWN else 0)
+        hat = (if (x < -.5f) Pad.LEFT else 0) or (if (x > .5f) Pad.RIGHT else 0) or
+            (if (y < -.5f) Pad.UP else 0) or (if (y > .5f) Pad.DOWN else 0)
         send()
         return true
     }
 
     private companion object {
-        // As in core/include/rp/session.h
-        const val LEFT = 1 shl 4
-        const val RIGHT = 1 shl 5
-        const val UP = 1 shl 6
-        const val DOWN = 1 shl 7
-        const val L1 = 1 shl 8
-        const val R1 = 1 shl 9
-        const val OPTIONS = 1 shl 12
         const val L2 = -1
         const val R2 = -2
-        const val LEAVE = L1 or R1 or OPTIONS
+        const val LEAVE = Pad.L1 or Pad.R1 or Pad.OPTIONS
         val AXES = intArrayOf(MotionEvent.AXIS_X, MotionEvent.AXIS_Y, MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ)
         val BUTTONS = mapOf(
-            KeyEvent.KEYCODE_BUTTON_A to 1, KeyEvent.KEYCODE_BUTTON_B to 2,
-            KeyEvent.KEYCODE_BUTTON_X to 4, KeyEvent.KEYCODE_BUTTON_Y to 8,
-            KeyEvent.KEYCODE_DPAD_LEFT to LEFT, KeyEvent.KEYCODE_DPAD_RIGHT to RIGHT,
-            KeyEvent.KEYCODE_DPAD_UP to UP, KeyEvent.KEYCODE_DPAD_DOWN to DOWN,
-            KeyEvent.KEYCODE_BUTTON_L1 to L1, KeyEvent.KEYCODE_BUTTON_R1 to R1,
+            KeyEvent.KEYCODE_BUTTON_A to Pad.CROSS, KeyEvent.KEYCODE_BUTTON_B to Pad.CIRCLE,
+            KeyEvent.KEYCODE_BUTTON_X to Pad.SQUARE, KeyEvent.KEYCODE_BUTTON_Y to Pad.TRIANGLE,
+            KeyEvent.KEYCODE_DPAD_LEFT to Pad.LEFT, KeyEvent.KEYCODE_DPAD_RIGHT to Pad.RIGHT,
+            KeyEvent.KEYCODE_DPAD_UP to Pad.UP, KeyEvent.KEYCODE_DPAD_DOWN to Pad.DOWN,
+            KeyEvent.KEYCODE_BUTTON_L1 to Pad.L1, KeyEvent.KEYCODE_BUTTON_R1 to Pad.R1,
             KeyEvent.KEYCODE_BUTTON_L2 to L2, KeyEvent.KEYCODE_BUTTON_R2 to R2,
-            KeyEvent.KEYCODE_BUTTON_THUMBL to (1 shl 10), KeyEvent.KEYCODE_BUTTON_THUMBR to (1 shl 11),
-            KeyEvent.KEYCODE_BUTTON_START to OPTIONS, KeyEvent.KEYCODE_BUTTON_SELECT to (1 shl 13),
-            KeyEvent.KEYCODE_BUTTON_1 to (1 shl 14), KeyEvent.KEYCODE_BUTTON_MODE to (1 shl 15),
+            KeyEvent.KEYCODE_BUTTON_THUMBL to Pad.L3, KeyEvent.KEYCODE_BUTTON_THUMBR to Pad.R3,
+            KeyEvent.KEYCODE_BUTTON_START to Pad.OPTIONS, KeyEvent.KEYCODE_BUTTON_SELECT to Pad.CREATE,
+            KeyEvent.KEYCODE_BUTTON_1 to Pad.TOUCHPAD, KeyEvent.KEYCODE_BUTTON_MODE to Pad.HOME,
         )
     }
 }

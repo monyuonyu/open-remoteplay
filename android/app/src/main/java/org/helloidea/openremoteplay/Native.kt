@@ -17,7 +17,7 @@ object Native {
     external fun register(address: String, account: ByteArray, pin: String): String
     external fun start(surface: Surface, address: String, key: String, session: String, kbps: Int, listener: Listener): Long
     external fun stop(player: Long)
-    external fun setPad(player: Long, buttons: Int, l2: Int, r2: Int, lx: Int, ly: Int, rx: Int, ry: Int)
+    external fun setPad(player: Long, buttons: Int, l2: Int, r2: Int, sticks: IntArray, fingers: IntArray)
 }
 
 class Found(line: String) {
