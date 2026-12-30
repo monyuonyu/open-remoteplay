@@ -35,6 +35,7 @@ object Native {
     external fun findPath(socket: Long, name: ByteArray, id: Int, peer: ByteArray, peerId: Int, places: Array<String>): String
     external fun settle(socket: Long, name: ByteArray, id: Int, peer: ByteArray, peerId: Int, path: String, ms: Int): Boolean
     external fun line(player: Long): IntArray
+    external fun limit(player: Long, kbps: Int)  // only downwards
     external fun stop(player: Long)
     external fun setPad(player: Long, buttons: Int, l2: Int, r2: Int, sticks: IntArray, fingers: IntArray)
 }

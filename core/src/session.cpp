@@ -148,6 +148,7 @@ public:
     }
 
     std::atomic<bool> wantKeyframe{false}, wantSleep{false};
+    std::atomic<unsigned> limitKbps{0};
 
 private:
     void log(const std::string& s) { listener_.onLog(s); }
@@ -652,6 +653,7 @@ private:
         if (now >= nextReport_) {
             nextReport_ = now + milliseconds(200);
             const auto came = takion_.packets(), lost = takion_.packetsLost();
+            line_.limit(limitKbps);
             line_.update(takion_.roundTrip(now), came - reported_, lost - std::min(lost, reportedLost_),
                          stats_.targetKbps, now);
             reported_ = came;
@@ -721,6 +723,7 @@ private:
             if (n < 0) return;
             const auto now = Clock::now();
             lastHeard_ = now;
+            stats_.bytes += static_cast<uint64_t>(n) + 28;  // with the headers of IP and UDP
             if (settings_.dropOneIn && streaming_ && random_() % settings_.dropOneIn == 0) continue;
             takion_.receive(packet, static_cast<size_t>(n), now);
         }
@@ -793,6 +796,7 @@ void Session::stop() {
 }
 void Session::setPad(const PadState& pad) { loop_->setPad(pad); }
 void Session::requestKeyframe() { loop_->ask(loop_->wantKeyframe); }
+void Session::limit(unsigned kbps) { loop_->limitKbps = kbps; }
 void Session::sleepConsole() { loop_->ask(loop_->wantSleep); }
 Statistics Session::statistics() const { return loop_->statistics(); }
 

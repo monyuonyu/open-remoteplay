@@ -34,6 +34,7 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
     private lateinit var picture: SurfaceView
     private lateinit var controls: TouchControls
     private lateinit var badge: LineBadge
+    private lateinit var panel: LinePanel
     @Volatile private var wanted = false
     private var player = 0L  // set by the worker, under the lock
     private val lock = Any()
@@ -47,16 +48,19 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
         picture.holder.addCallback(this)
         picture.isFocusable = true
         picture.setOnCapturedPointerListener { _, e -> onTouchpad(e) }
-        controls = TouchControls(this, { showControls(false) }, ::showLine) { touched = it; send() }
+        controls = TouchControls(this, { showControls(false) }, ::showPanel) { touched = it; send() }
         // A TV has no use for them, nor has a phone with a controller.
         showControls(!hasController())
         getSystemService(InputManager::class.java).registerInputDeviceListener(devices, main)
         badge = LineBadge(this)
+        panel = LinePanel(this, ::change)
         steps = StepsView(this, ::again) { leave("") }
         setContentView(FrameLayout(this).apply {
             addView(picture, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
             addView(controls, FrameLayout.LayoutParams(-1, -1))
             val gap = (12 * resources.displayMetrics.density).toInt()
+            addView(panel, FrameLayout.LayoutParams((400 * resources.displayMetrics.density).toInt(), -2,
+                Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = gap })
             addView(steps, FrameLayout.LayoutParams(-1, -1))
             addView(badge, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = gap })
             // While they're hidden, a touch brings them back.
@@ -64,7 +68,7 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
                 if (e.actionMasked == MotionEvent.ACTION_UP) v.performClick()
                 true
             }
-            setOnClickListener { showControls(true); showLine() }
+            setOnClickListener { showControls(true); showPanel() }
             addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ -> fit(r - l, b - t) }
         })
     }
@@ -112,6 +116,7 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
 
     private fun fail(why: String) = main.post {
         main.removeCallbacks(watch)
+        panel.hide()
         steps.fail(why)
         // The console is told at once, so that it's free for the next try.
         if (!worker.isShutdown) worker.execute(::disconnect)
@@ -175,6 +180,7 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
         }
         far = paths
         if (home) show { go(1) }
+        began = bitRate()
         val started = Native.start(picture.holder.surface, address, key, saved.getString("session", "")!!,
             bitRate(), hardwareDecoder(), ::onEvent, paths)
         if (started == 0L) {
@@ -248,7 +254,8 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
     private fun showLine() {
         val line = synchronized(lock) { if (player == 0L) null else Native.line(player) } ?: return
         // In the middle at the top, or below the touchpad while that's drawn there.
-        badge.translationY = if (controls.visibility == View.VISIBLE) min(controls.height.toFloat(), controls.width / 1.9f) * .2f else 0f
+        if (panel.visibility == View.VISIBLE) return
+        badge.translationY = belowTouchpad()
         badge.show(away(), narrow(line))
     }
 
@@ -262,6 +269,51 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
 
     /** The console has come down to less than half of what it was allowed. */
     private fun narrow(line: IntArray) = line[1] in 1 until bitRate() / 2
+
+    private var began = 0  // the bit rate this session was started with, which it can't go beyond
+    private var before = 0
+    private var beforeAt = 0L
+
+    private fun showPanel() {
+        badge.animate().cancel()
+        badge.alpha = 0f
+        panel.translationY = belowTouchpad()
+        before = -1
+        panel.show(bitRate())
+        measure.run()
+    }
+
+    private fun belowTouchpad() =
+        if (controls.visibility == View.VISIBLE) min(controls.height.toFloat(), controls.width / 1.9f) * .2f else 0f
+
+    /** Once a second, as long as somebody looks. */
+    private val measure = object : Runnable {
+        override fun run() {
+            main.removeCallbacks(this)
+            if (panel.visibility != View.VISIBLE) return
+            val line = synchronized(lock) { if (player == 0L) null else Native.line(player) } ?: return panel.hide()
+            val at = System.nanoTime()
+            val now = if (before < 0) -1 else ((line[2] - before) * 8 / ((at - beforeAt) / 1e9)).toInt()
+            before = line[2]
+            beforeAt = at
+            panel.tell(away(), narrow(line), now, line[2])
+            main.postDelayed(this, 1000)
+        }
+    }
+
+    /** Less goes on without a break. For more the console has to be asked anew, which takes a moment. */
+    private fun change(q: Quality) {
+        val old = saved.getInt("kbps", 15000)
+        if (q.kbps == old) return
+        saved.edit().putInt("kbps", q.kbps).apply()
+        panel.mark(q.kbps)
+        if (q.kbps < old) {
+            synchronized(lock) { if (player != 0L) Native.limit(player, bitRate()) }
+        } else if (bitRate() > old || began <= 2000) {
+            panel.hide()
+            again()
+        }
+    }
 
     private var wasNarrow = false
     private val watch = object : Runnable {

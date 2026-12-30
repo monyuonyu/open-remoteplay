@@ -267,12 +267,17 @@ NATIVE(jboolean, settle)(JNIEnv* env, jobject, jlong socket, jbyteArray name, ji
                             std::chrono::milliseconds(ms), leaving);
 }
 
-// How the line does: ms that packets wait on the way, and the console's limit in kbit/s.
+NATIVE(void, limit)(JNIEnv*, jobject, jlong player, jint kbps) {
+    reinterpret_cast<Player*>(player)->session.limit(static_cast<unsigned>(kbps));
+}
+
+// How the line does: ms that packets wait on the way, the console's limit in kbit/s, and the kilobytes so far.
 NATIVE(jintArray, line)(JNIEnv* env, jobject, jlong player) {
     const auto s = reinterpret_cast<Player*>(player)->session.statistics();
-    const jint values[] = {static_cast<jint>(s.queueMs), static_cast<jint>(s.targetKbps)};
-    const auto out = env->NewIntArray(2);
-    env->SetIntArrayRegion(out, 0, 2, values);
+    const jint values[] = {static_cast<jint>(s.queueMs), static_cast<jint>(s.targetKbps),
+                           static_cast<jint>(s.bytes / 1000)};
+    const auto out = env->NewIntArray(3);
+    env->SetIntArrayRegion(out, 0, 3, values);
     return out;
 }
 

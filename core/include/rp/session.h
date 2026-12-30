@@ -73,6 +73,7 @@ struct AudioFormat {
 struct Statistics {
     uint64_t frames = 0, keyframes = 0, restored = 0, lost = 0, skipped = 0;
     uint64_t videoBytes = 0, packets = 0, packetsLost = 0;
+    uint64_t bytes = 0;  // everything the stream received, spare data included
     uint64_t assemblyMicros = 0;  // total, from a frame's first packet to its delivery
     uint64_t assemblyMicrosMax = 0;
     double roundTripMs = 0, queueMs = 0;  // the second is what of it was spent waiting on the way
@@ -126,6 +127,9 @@ public:
     void stop();  // tells the console, and waits for the thread to end
     void setPad(const PadState& pad);
     void requestKeyframe();  // for a decoder that starts afresh: nothing before it is of use
+    // Lowers what the pictures may take, without interrupting them. More than the
+    // session began with takes a new session.
+    void limit(unsigned kbps);
     void sleepConsole();  // puts the console into rest mode, which ends the session
     Statistics statistics() const;
 

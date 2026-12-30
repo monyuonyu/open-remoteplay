@@ -24,9 +24,9 @@ import org.helloidea.openremoteplay.Look.dp
 val Context.saved: SharedPreferences get() = getSharedPreferences("console", Context.MODE_PRIVATE)
 
 /** What a picture may cost, and how that's put. */
-private class Quality(val kbps: Int, val name: String, val detail: String)
+class Quality(val kbps: Int, val name: String, val detail: String)
 
-private val qualities = listOf(
+val qualities = listOf(
     Quality(2000, "最小", "2 Mbps まで・30コマ。通信量を気にするとき"),
     Quality(8000, "節約", "8 Mbps まで・60コマ"),
     Quality(15000, "標準", "15 Mbps まで・60コマ"),

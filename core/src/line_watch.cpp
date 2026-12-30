@@ -32,7 +32,8 @@ void LineWatch::update(double roundTrip, uint64_t came, uint64_t lost, unsigned 
         full_ = queue_ > (full_ ? kClear : kFull);
     }
     const auto all = came + lost;
-    report_ = full_ ? std::max<uint64_t>(all * kSlowDown / 100, 1) : lost;
+    const bool tooMuch = limit_ > 0 && target > limit_ + limit_ / 8;
+    report_ = full_ || tooMuch ? std::max<uint64_t>(all * kSlowDown / 100, 1) : lost;
     if (target > 0 && target < (full_ ? kLeast : kLeastLossy))
         report_ = std::min(report_, full_ ? 0 : all * kHarmless / 100);
 }

@@ -19,6 +19,10 @@ public:
     // console allows itself by now, in kbit/s.
     void update(double roundTrip, uint64_t came, uint64_t lost, unsigned target, Clock::time_point now);
 
+    // The most the console should use from now on, in kbit/s; 0 for whatever it was
+    // told at the start. It comes down by a fifth a second, and not up again soon.
+    void limit(unsigned kbps) { limit_ = kbps; }
+
     uint64_t lostToReport() const { return report_; }
     double queue() const { return queue_; }  // ms spent waiting on the way
     bool full() const { return full_; }
@@ -28,6 +32,7 @@ private:
     std::deque<Trip> trips_;
     double queue_ = 0;
     uint64_t report_ = 0;
+    unsigned limit_ = 0;
     bool full_ = false;
 };
 

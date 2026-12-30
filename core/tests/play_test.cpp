@@ -366,6 +366,10 @@ static void fullLine() {
     for (int i = 0; i < 3; ++i) report(32, 0);
     CHECK(!w.full() && report(32, 0) == 0);
     CHECK(report(32, 30, 2100) == 30 && report(32, 30, 2000) == 3);
+    w.limit(5000);  // asked for less, on a line that's fine
+    CHECK(report(32, 0, 9000) == 10 && report(32, 0, 5500) == 0);
+    w.limit(0);
+    CHECK(report(32, 0, 9000) == 0);
     // On a longer way for good, that becomes the measure after a while
     for (int i = 0; i < 30; ++i) report(120, 0);
     CHECK(!w.full() && w.queue() == 0);

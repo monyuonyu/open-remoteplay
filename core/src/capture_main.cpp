@@ -121,6 +121,8 @@ int main(int argc, char** argv) {
     uint64_t bytes = 0;
     for (int i = 0; i < std::atoi(argv[2]) * 10 && !capture.ended; ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        // LIMIT=N lowers the bit rate after five seconds.
+        if (const char* const limit = std::getenv("LIMIT"); limit && i == 50) session.limit(static_cast<unsigned>(std::atoi(limit)));
         if (capture.quiet && i % 10 == 9) {
             const auto now = session.statistics();
             const unsigned n = capture.frames - shown;
