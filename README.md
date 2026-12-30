@@ -1,0 +1,75 @@
+# open-remoteplay
+
+An open source remote play client for the PS5, written from scratch. It
+started on **Fire TV sticks with Vega OS**, where Android apps don't run.
+[日本語](README.ja.md)
+
+> Early days: it plays games on one Fire TV Stick (Vega OS 2.1) in one home.
+> There's no packaged release yet.
+
+- 1080p at 60 frames a second, HEVC or H.264, decoded by the TV's own hardware
+- About 5–19 ms from a picture's first packet to handing it to the display
+- About a tenth of the stick's processor
+- Keeps 60 frames a second with one packet in twelve lost
+- Bluetooth controllers, sound, waking the console from rest mode (untested)
+
+Not there yet: rumble, touchpad swipes, motion controls, playing from outside
+the home, PS4.
+
+| Platform | State |
+|---|---|
+| Fire TV (Vega OS) | plays |
+| Linux | the core works; a window to play in is next |
+| Windows, macOS, Android, iOS, Fire OS | planned |
+
+## How it's built
+
+`core/` is a C++17 library that finds, registers with and streams from a
+console, and knows nothing of any platform. `native/` and `app/` are the Vega
+app around it. See [docs/00-design.md](docs/00-design.md) (in Japanese).
+
+    git clone --recurse-submodules https://github.com/monyuonyu/open-remoteplay
+    cmake -S core -B build/asan -G Ninja -DRP_SANITIZE=ON -DCMAKE_BUILD_TYPE=RelWithDebInfo
+    cmake --build build/asan && ctest --test-dir build/asan
+    build/asan/rp-find                 # finds the consoles at home
+
+Registering takes your PSN account ID and the number the console shows under
+Settings → System → Remote Play → Link Device:
+
+    tools/psn_account_id.py            # sign in on Sony's own page; only the ID is kept
+    echo 12345678 | tools/register.py CONSOLE_ADDRESS
+    tools/capture.py 10 video.h265 hevc 1080 60
+
+For the Fire TV, with the [Vega SDK](https://developer.amazon.com/docs/vega/latest/install-vega-sdk.html)
+installed and the stick in developer mode over TCP/IP:
+
+    (cd native && npm install) && (cd app && npm install)
+    TV=TV_ADDRESS:5555 tools/tv.sh build
+    TV=TV_ADDRESS:5555 tools/setup_tv.py    # hands your registration to the app
+
+The keys stay in `~/.config/vega-remoteplay` on your computer and in the app's
+own folder on the TV. Anyone who has them can use your console, so never share
+a package made while `setup_tv.py` runs.
+
+## Thanks
+
+The PS5's protocol was worked out by others, above all the people behind
+[Chiaki](https://git.sr.ht/~thestr4ng3r/chiaki) and
+[chiaki-ng](https://github.com/streetpea/chiaki-ng). This is a new
+implementation made by reading theirs: the tables of constants in
+`core/src/ps5_tables.h` are taken from chiaki-ng, and its code made the values
+the tests compare against. How to reach Vega's decoder was learned from
+[moonlight-vegaos](https://github.com/Daniele-Villani/moonlight-vegaos).
+It also uses [Mbed TLS](https://github.com/Mbed-TLS/mbedtls) and
+[Opus](https://opus-codec.org).
+
+Most of the code was written by an AI, Claude, directed and tested by a human.
+
+## License
+
+[AGPL-3.0](LICENSE), with chiaki-ng's additional permission to link with
+OpenSSL for the parts that come from it.
+
+Not affiliated with, or approved by, Sony Interactive Entertainment or Amazon.
+PlayStation and PS5 are trademarks of Sony Interactive Entertainment. It uses
+the console in ways Sony doesn't officially support: use it at your own risk.

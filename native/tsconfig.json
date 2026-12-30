@@ -1,0 +1,8 @@
+{
+  "compilerOptions": {
+    "target": "esnext", "module": "commonjs", "lib": ["es2017"], "declaration": true, "outDir": "./dist",
+    "isolatedModules": true, "strict": true, "moduleResolution": "node", "esModuleInterop": true,
+    "types": ["@amazon-devices/keplerscript-turbomodule-api"], "skipLibCheck": true
+  },
+  "include": ["src/**/*"]
+}

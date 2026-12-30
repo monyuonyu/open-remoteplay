@@ -1,0 +1,15 @@
+{
+  "name": "remoteplay-native",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": ["dist", "react-native.config.js"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json && vega build -b Release"
+  },
+  "dependencies": {"@amazon-devices/keplerscript-turbomodule-api": "^1.0.0"},
+  "devDependencies": {"typescript": "5.8.3"},
+  "kepler": {"projectType": "turbomodule", "targets": ["tv"]}
+}

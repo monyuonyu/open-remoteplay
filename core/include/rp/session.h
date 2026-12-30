@@ -1,0 +1,101 @@
+#pragma once
+#include <atomic>
+#include <chrono>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <thread>
+
+#include "rp/registration.h"
+
+namespace rp {
+
+enum class Codec { H264, Hevc };
+
+struct StreamSettings {
+    Codec codec = Codec::H264;
+    unsigned width = 1920, height = 1080, fps = 60;
+    unsigned bitrateKbps = 15000;
+    unsigned dropOneIn = 0;  // for tests: ignore one stream packet in this many
+};
+
+enum Button : uint32_t {
+    Cross = 1 << 0, Circle = 1 << 1, Square = 1 << 2, Triangle = 1 << 3,
+    Left = 1 << 4, Right = 1 << 5, Up = 1 << 6, Down = 1 << 7,
+    L1 = 1 << 8, R1 = 1 << 9, L3 = 1 << 10, R3 = 1 << 11,
+    Options = 1 << 12, Create = 1 << 13, Touchpad = 1 << 14, Home = 1 << 15,
+};
+
+struct PadState {
+    uint32_t buttons = 0;
+    uint8_t l2 = 0, r2 = 0;
+    int16_t leftX = 0, leftY = 0, rightX = 0, rightY = 0;  // down and right are positive
+    bool operator==(const PadState& o) const {
+        return buttons == o.buttons && l2 == o.l2 && r2 == o.r2 && sameSticks(o);
+    }
+    bool sameSticks(const PadState& o) const {
+        return leftX == o.leftX && leftY == o.leftY && rightX == o.rightX && rightY == o.rightY;
+    }
+};
+
+struct VideoFrame {
+    const uint8_t* data = nullptr;  // Annex B
+    size_t size = 0;
+    bool keyframe = false;
+    std::chrono::steady_clock::time_point firstPacket{};
+};
+
+struct AudioFormat {
+    unsigned channels = 2, rate = 48000, samplesPerPacket = 480;
+};
+
+struct Statistics {
+    uint64_t frames = 0, keyframes = 0, restored = 0, lost = 0, skipped = 0;
+    uint64_t videoBytes = 0, packets = 0, packetsLost = 0;
+    uint64_t assemblyMicros = 0;  // total, from a frame's first packet to its delivery
+    uint64_t assemblyMicrosMax = 0;
+};
+
+enum class Ending { Stopped, Unreachable, Refused, InUse, NeedsPin, Failed, ConsoleEnded, Lost };
+const char* describe(Ending ending);
+
+// Called on the session's own thread, which also receives the network: return
+// quickly. They must not call Session::stop().
+class SessionListener {
+public:
+    virtual ~SessionListener() = default;
+    virtual void onConnected() {}
+    // Codec headers, before the first frame and whenever they change.
+    virtual void onVideoFormat(unsigned width, unsigned height, const Bytes& headers) = 0;
+    // False when it couldn't be decoded: a new keyframe is asked for.
+    virtual bool onVideoFrame(const VideoFrame& frame) = 0;
+    virtual void onAudioFormat(const AudioFormat&) {}
+    // One Opus packet. Null data stands for a lost one.
+    virtual void onAudioPacket(const uint8_t* data, size_t size) { (void)data; (void)size; }
+    virtual void onRumble(uint8_t low, uint8_t high) { (void)low; (void)high; }
+    virtual void onLog(const std::string&) {}
+    virtual void onEnded(Ending ending, const std::string& detail) { (void)ending; (void)detail; }
+};
+
+class Session {
+public:
+    Session(std::string address, Credentials credentials, StreamSettings settings,
+            SessionListener& listener);
+    ~Session();
+    Session(const Session&) = delete;
+    Session& operator=(const Session&) = delete;
+
+    void start();
+    void stop();  // tells the console, and waits for the thread to end
+    void setPad(const PadState& pad);
+    void requestKeyframe();
+    void sleepConsole();  // puts the console into rest mode, which ends the session
+    Statistics statistics() const;
+
+private:
+    class Loop;
+    std::unique_ptr<Loop> loop_;
+    std::thread thread_;
+};
+
+}  // namespace rp

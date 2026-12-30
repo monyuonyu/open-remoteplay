@@ -1,0 +1,676 @@
+#include "rp/session.h"
+
+#include <pthread.h>
+#include <sys/eventfd.h>
+
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
+#include <deque>
+#include <random>
+
+#include "bytes.h"
+#include "net.h"
+#include "reference.h"
+#include "takion.h"
+#include "text.h"
+
+namespace rp {
+namespace {
+
+using std::chrono::milliseconds;
+using std::chrono::seconds;
+
+constexpr uint16_t kControlPort = 9295;
+constexpr uint16_t kStreamPort = 9296;
+constexpr uint32_t kInUse = 0x80108b10;
+constexpr auto kSilence = seconds(5);  // without any packet the console is gone
+// After a loss the console usually goes on from a picture that did arrive.
+// Only if that takes too long is a keyframe asked for: it's large.
+constexpr auto kKeyframePatience = milliseconds(100);
+constexpr auto kKeyframeRetry = milliseconds(300);
+constexpr size_t kPicturesKept = 16;
+
+enum ControlMessage : uint16_t {
+    PinRequest = 0x04, EnableController = 0x13, ControllerDetails = 0x11, SessionId = 0x33,
+    Microphone = 0x36, SleepConsole = 0x50, HeartbeatRequest = 0xfe, HeartbeatReply = 0x1fe,
+    DisplayDevices = 0x910,
+};
+enum StreamMessage : uint64_t {
+    Big = 0, Bang = 1, Heartbeat = 3, CorruptFrames = 5, Disconnect = 8, StreamInfo = 13,
+    StreamInfoAck = 14, ControllerConnection = 21, KeyframeRequest = 25,
+};
+
+Bytes bytesOf(std::string_view s) { return {s.begin(), s.end()}; }
+
+std::string launchSpec(const StreamSettings& s, const Block& handshakeKey) {
+    char stream[256];
+    std::snprintf(stream, sizeof stream,
+                  R"("streamResolutions":[{"resolution":{"width":%u,"height":%u},"maxFps":%u,"score":10}],)"
+                  R"("network":{"bwKbpsSent":%u,"bwLoss":0.001000,"mtu":1454,"rtt":1,"ports":[53,2053]},)",
+                  s.width, s.height, s.fps, s.bitrateKbps);
+    return std::string(R"({"sessionId":"sessionId4321",)") + stream +
+           R"("slotId":1,"appSpecification":{"minFps":30,"minBandwidth":0,"extTitleId":"ps3",)"
+           R"("version":1,"timeLimit":1,"startTimeout":100,"afkTimeout":100,"afkTimeoutDisconnect":100},)"
+           R"("konan":{"ps3AccessToken":"accessToken","ps3RefreshToken":"refreshToken"},)"
+           R"("requestGameSpecification":{"model":"bravia_tv","platform":"android",)"
+           R"("audioChannels":"5.1","language":"sp","acceptButton":"X",)"
+           R"("connectedControllers":["xinput","ds3","ds4"],"yuvCoefficient":"bt601",)"
+           R"("videoEncoderProfile":"hw4.1","audioEncoderProfile":"audio1","adaptiveStreamMode":"resize"},)"
+           R"("userProfile":{"onlineId":"psnId","npId":"npId","region":"US","languagesUsed":["en","jp"]},)"
+           R"("videoCodec":")" + (s.codec == Codec::Hevc ? "hevc" : "avc") +
+           R"(","dynamicRange":"SDR","handshakeKey":")" +
+           text::toBase64(handshakeKey.data(), handshakeKey.size()) + "\"}";
+}
+
+// Whether decoding can start at this frame.
+bool isKeyframe(const Bytes& data, Codec codec) {
+    for (size_t i = 0; i + 3 < data.size(); ++i) {
+        if (data[i] != 0 || data[i + 1] != 0 || data[i + 2] != 1) continue;
+        const uint8_t header = data[i + 3];
+        const int type = codec == Codec::H264 ? header & 31 : header >> 1 & 63;
+        if (codec == Codec::H264 ? type == 5 : type >= 16 && type <= 21) return true;
+        if (codec == Codec::H264 ? type == 1 : type < 16) return false;
+    }
+    return false;
+}
+
+}  // namespace
+
+const char* describe(Ending e) {
+    switch (e) {
+        case Ending::Stopped: return "終了しました";
+        case Ending::Unreachable: return "PS5 につながりません";
+        case Ending::Refused: return "PS5 に断られました。登録し直してください";
+        case Ending::InUse: return "別の機器がリモートプレイ中です";
+        case Ending::NeedsPin: return "PS5 のユーザーにパスコードが設定されています";
+        case Ending::Failed: return "PS5 との接続を始められませんでした";
+        case Ending::ConsoleEnded: return "PS5 が接続を終えました";
+        case Ending::Lost: return "PS5 との通信が切れました";
+    }
+    return "";
+}
+
+class Session::Loop {
+public:
+    Loop(std::string address, Credentials credentials, StreamSettings settings,
+         SessionListener& listener)
+        : address_(std::move(address)), credentials_(std::move(credentials)), settings_(settings),
+          listener_(listener), wake_(::eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK)),
+          stop_(::eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK)), cipher_(Block{}, Block{}) {}
+    ~Loop() {
+        ::close(wake_);
+        ::close(stop_);
+    }
+
+    void run() {
+        try {
+            if (openControl() && openStream()) stream();
+        } catch (const std::exception& e) {
+            end(Ending::Failed, e.what());
+        }
+        if (takion_.state() == Takion::State::Open)
+            sendMessage(pb::Writer().number(1, Disconnect).message(
+                10, pb::Writer().bytes(1, "Client Disconnecting")));
+        listener_.onEnded(ending_, detail_);
+    }
+
+    void stop() { signal(stop_); }
+    void setPad(const PadState& pad) {
+        {
+            const std::lock_guard lock(mutex_);
+            // Keep every step: a tap can begin and end between two looks.
+            if (pads_.empty() || !(pads_.back() == pad)) pads_.push_back(pad);
+        }
+        signal(wake_);
+    }
+    void ask(std::atomic<bool>& what) {
+        what = true;
+        signal(wake_);
+    }
+    Statistics statistics() const {
+        const std::lock_guard lock(mutex_);
+        return shared_;
+    }
+
+    std::atomic<bool> wantKeyframe{false}, wantSleep{false};
+
+private:
+    static void signal(int fd) {
+        const uint64_t one = 1;
+        [[maybe_unused]] const auto n = ::write(fd, &one, sizeof one);
+    }
+    void log(const std::string& s) { listener_.onLog(s); }
+    bool end(Ending e, std::string detail = {}) {
+        // Being told to stop makes whatever was going on fail.
+        pollfd p{stop_, POLLIN, 0};
+        if (::poll(&p, 1, 0) > 0) e = Ending::Stopped;
+        if (!ended_) {
+            ended_ = true;
+            ending_ = e;
+            detail_ = std::move(detail);
+        }
+        return false;
+    }
+
+    // --- The control connection, over TCP -------------------------------
+
+    std::optional<std::string> request(std::unique_ptr<net::Socket>& socket, const std::string& path,
+                                       const std::string& fields, std::string& rest) {
+        const auto to = net::parseAddress(address_, kControlPort);
+        const auto deadline = Clock::now() + seconds(5);
+        // Between one connection and the next, the console can refuse for a moment.
+        const auto connect = [&] {
+            for (int i = 0; to && i < 20; ++i) {
+                socket = std::make_unique<net::Socket>(SOCK_STREAM, stop_);
+                if (socket->connect(*to, deadline)) return true;
+                const int why = errno;
+                pollfd p{stop_, POLLIN, 0};
+                if (::poll(&p, 1, 100) != 0) break;
+                if (i == 19) log("connect: " + std::string(std::strerror(why)));
+            }
+            return false;
+        };
+        const auto text = "GET " + path + " HTTP/1.1\r\nHost: " + address_ + ":9295\r\n" +
+                          "User-Agent: remoteplay Windows\r\n" + fields +
+                          "Content-Length: 0\r\n\r\n";
+        if (!connect() || !socket->sendAll(text.data(), text.size(), deadline)) {
+            end(Ending::Unreachable, path);
+            return std::nullopt;
+        }
+        auto reply = socket->readHeader(rest, deadline);
+        if (!reply) {
+            end(Ending::Unreachable, path + " no reply");
+            return std::nullopt;
+        }
+        if (const auto status = text::parseHttp(*reply); !status || *status != 200) {
+            uint32_t reason = 0;
+            text::eachField(*reply, [&](auto key, auto value) {
+                if (key == "RP-Application-Reason") text::parseWhole(value, reason, 16);
+            });
+            char detail[64];
+            std::snprintf(detail, sizeof detail, "HTTP %d, %08x", status.value_or(0), reason);
+            end(reason == kInUse ? Ending::InUse : Ending::Refused, detail);
+            return std::nullopt;
+        }
+        return reply;
+    }
+
+    std::string seal(const Bytes& data) {
+        return text::toBase64(cipher_.encrypt(sentCount_++, data.data(), data.size()));
+    }
+
+    bool openControl() {
+        std::string rest;
+        Block nonce{};
+        {
+            std::unique_ptr<net::Socket> socket;
+            const auto reply = request(socket, "/sie/ps5/rp/sess/init",
+                                       "Connection: close\r\nRP-Registkey: " +
+                                           text::toHex(credentials_.registKey) +
+                                           "\r\nRp-Version: 1.0\r\n",
+                                       rest);
+            if (!reply) return false;
+            bool found = false;
+            text::eachField(*reply, [&](auto key, auto value) {
+                if (key != "RP-Nonce") return;
+                const auto b = text::parseBase64(value);
+                found = b && b->size() == nonce.size();
+                if (found) std::copy(b->begin(), b->end(), nonce.begin());
+            });
+            if (!found) return end(Ending::Failed, "no nonce");
+        }
+        cipher_ = Cipher::forSession(nonce, credentials_.sessionKey);
+
+        auto auth = bytesOf(credentials_.registKey);
+        auth.resize(16);
+        Bytes device = {0x00, 0x18, 0x00, 0x00, 0x00, 0x07, 0x00, 0x40, 0x00, 0x80};
+        const auto random = randomBlock();
+        device.insert(device.end(), random.begin(), random.end());
+        device.resize(32);
+        auto system = bytesOf("Win10.0.0");
+        system.push_back(0);
+        // Each is encrypted with the next number, so the order matters.
+        const auto auth64 = seal(auth), device64 = seal(device), system64 = seal(system);
+        const auto bitrate64 = seal(Bytes(4));
+        const auto type64 = seal({static_cast<uint8_t>(settings_.codec == Codec::Hevc ? 2 : 1), 0, 0, 0});
+
+        const auto reply = request(
+            control_, "/sie/ps5/rp/sess/ctrl",
+            "Connection: keep-alive\r\nRP-Auth: " + auth64 + "\r\nRP-Version: 1.0\r\nRP-Did: " +
+                device64 + "\r\nRP-ControllerType: 3\r\nRP-ClientType: 11\r\nRP-OSType: " + system64 +
+                "\r\nRP-ConPath: 1\r\nRP-PadProcNo: 3\r\nRP-StartBitrate: " + bitrate64 +
+                "\r\nRP-StreamingType: " + type64 + "\r\n",
+            rest);
+        if (!reply) return false;
+        text::eachField(*reply, [&](auto key, auto) {
+            if (key == "RP-Server-Type") receivedCount_ = 1;  // it's the first encrypted thing
+        });
+        controlIn_.assign(rest.begin(), rest.end());
+        log("制御の接続ができました");
+        // Without a session ID from the console, one of our own does as well.
+        readControl();
+        pump(Clock::now() + seconds(10), [&] { return !sessionId_.empty(); });
+        if (ended_) return false;
+        if (sessionId_.empty()) {
+            log("セッション番号が来ないので、こちらで決めます");
+            sessionId_ = "0123456789" + text::toHex(std::string(random.begin(), random.end()));
+            announceController();
+        }
+        return true;
+    }
+
+    void sendControl(uint16_t type, const Bytes& body) {
+        Bytes p(8);
+        put32(&p[0], static_cast<uint32_t>(body.size()));
+        put16(&p[4], type);
+        if (!body.empty()) {
+            const auto sealed = cipher_.encrypt(sentCount_++, body.data(), body.size());
+            p.insert(p.end(), sealed.begin(), sealed.end());
+        }
+        if (!control_->sendAll(p.data(), p.size(), Clock::now() + seconds(1)))
+            end(Ending::Lost, "control");
+    }
+
+    void announceController() {
+        // As a DualSense: PS5 games don't accept anything else.
+        sendControl(EnableController, {0x00, 0x40, 0x00});
+        sendControl(ControllerDetails, {0xa0, 0xab, 0x51, 0xbd, 0xd1, 0x7e, 0x00, 0x00, 0xff, 0xff,
+                                        0xff, 0xff, 0xff, 0x00, 0x00, 0x00});
+        sendControl(Microphone, {0, 1, 1, 89});
+        sendControl(DisplayDevices, {0, 0, 0, 0});
+    }
+
+    void receiveControl() {
+        uint8_t buffer[4096];
+        for (;;) {
+            const auto n = ::recv(control_->fd(), buffer, sizeof buffer, 0);
+            if (n > 0) {
+                controlIn_.insert(controlIn_.end(), buffer, buffer + n);
+                continue;
+            }
+            if (n < 0 && errno == EINTR) continue;
+            if (n == 0 || errno != EAGAIN) end(Ending::ConsoleEnded, "control closed");
+            break;
+        }
+        readControl();
+    }
+
+    void readControl() {
+        while (controlIn_.size() >= 8) {
+            const size_t size = get32(controlIn_.data());
+            if (size > 65536) {
+                end(Ending::Failed, "control message too long");
+                return;
+            }
+            if (controlIn_.size() < 8 + size) return;
+            const uint16_t type = get16(&controlIn_[4]);
+            Bytes body;
+            if (size > 0) body = cipher_.decrypt(receivedCount_++, &controlIn_[8], size);
+            controlIn_.erase(controlIn_.begin(), controlIn_.begin() + 8 + static_cast<ptrdiff_t>(size));
+            if (type == HeartbeatRequest) {
+                sendControl(HeartbeatReply, {});
+            } else if (type == SessionId && sessionId_.empty() && body.size() > 1) {
+                const std::string id(body.begin() + 1, body.end());
+                if (std::all_of(id.begin(), id.end(), [](unsigned char c) { return std::isalnum(c); }))
+                    sessionId_ = id;
+                if (!sessionId_.empty()) announceController();
+            } else if (type == PinRequest) {
+                end(Ending::NeedsPin);
+            }
+        }
+    }
+
+    // --- The stream, over UDP ---------------------------------------------
+
+    void sendMessage(const pb::Writer& message, uint16_t channel = 1) {
+        takion_.sendMessage(channel, message.data(), Clock::now());
+    }
+
+    bool openStream() {
+        udp_ = std::make_unique<net::Socket>(SOCK_DGRAM, stop_);
+        const int size = 1 << 20;  // a keyframe comes in one burst
+        ::setsockopt(udp_->fd(), SOL_SOCKET, SO_RCVBUF, &size, sizeof size);
+        const auto to = net::parseAddress(address_, kStreamPort);
+        if (!udp_->connect(*to, Clock::now() + seconds(1))) return end(Ending::Unreachable, "UDP");
+
+        takion_.send = [this](const uint8_t* p, size_t n) { ::send(udp_->fd(), p, n, 0); };
+        takion_.onMessage = [this](uint8_t type, const uint8_t* p, size_t n) { onMessage(type, p, n); };
+        takion_.onVideo = [this](const VideoPacket& p) { assembler_.push(p, Clock::now()); };
+        takion_.onAudio = [this](const AudioPacket& p) { onAudio(p); };
+        assembler_.onFrame = [this](AssembledFrame&& f) { onFrame(std::move(f)); };
+        assembler_.onLost = [this](uint16_t first, uint16_t last) { onLost(first, last); };
+
+        takion_.open(Clock::now());
+        if (!pump(Clock::now() + seconds(5), [&] { return takion_.state() == Takion::State::Open; }))
+            return end(Ending::Failed, "stream handshake");
+
+        handshakeKey_ = randomBlock();
+        const auto spec = launchSpec(settings_, handshakeKey_);
+        auto sealed = bytesOf(spec);
+        sealed.push_back(0);
+        // Encrypted by mixing it with the encryption of zeros, which isn't the
+        // same as encrypting it, since each block depends on the ones before.
+        const Bytes zeros(sealed.size());
+        const auto stream = cipher_.encrypt(0, zeros.data(), zeros.size());
+        for (size_t i = 0; i < sealed.size(); ++i) sealed[i] ^= stream[i];
+        const auto& key = exchange_.publicKey();
+        const auto signature = KeyExchange::sign(handshakeKey_, key.data(), key.size());
+        const Bytes none(4);
+        sendMessage(pb::Writer().number(1, Big).message(
+            2, pb::Writer()
+                   .number(1, 12)
+                   .bytes(2, sessionId_)
+                   .bytes(3, text::toBase64(sealed))
+                   .bytes(4, none.data(), none.size())
+                   .bytes(5, key.data(), key.size())
+                   .bytes(6, signature.data(), signature.size())));
+        if (!pump(Clock::now() + seconds(5), [&] { return secured_ && !profiles_.empty(); }))
+            return end(Ending::Failed, secured_ ? "no stream info" : "no answer to our key");
+        log("映像の接続ができました");
+        listener_.onConnected();
+        return true;
+    }
+
+    void onMessage(uint8_t type, const uint8_t* p, size_t size) {
+        if (type == Takion::Rumble && size >= 3) return listener_.onRumble(p[1], p[2]);
+        if (type != Takion::Protobuf) return;
+        uint64_t kind = ~uint64_t{0};
+        pb::Field body;
+        if (!pb::read(p, size, [&](const pb::Field& f) {
+                if (f.id == 1) kind = f.number;
+                else if (f.data) body = f;
+            }))
+            return;
+        if (kind == Bang) onBang(body);
+        else if (kind == StreamInfo) onStreamInfo(body);
+        else if (kind == Disconnect) {
+            std::string reason;
+            pb::read(body.data, body.size, [&](const pb::Field& f) {
+                if (f.id == 1 && f.data) reason.assign(f.data, f.data + f.size);
+            });
+            end(Ending::ConsoleEnded, reason);
+        }
+    }
+
+    void onBang(const pb::Field& body) {
+        if (secured_) return;
+        Bytes key, signature;
+        bool versionOk = false, keyOk = false;
+        pb::read(body.data, body.size, [&](const pb::Field& f) {
+            if (f.id == 3) keyOk = f.number;
+            if (f.id == 4) versionOk = f.number;
+            if (f.id == 8 && f.data) key.assign(f.data, f.data + f.size);
+            if (f.id == 9 && f.data) signature.assign(f.data, f.data + f.size);
+        });
+        Secret secret;
+        if (!versionOk || !keyOk) {
+            end(Ending::Failed, "the console rejected the stream settings");
+        } else if (!exchange_.finish(handshakeKey_, key, signature, secret)) {
+            end(Ending::Failed, "the console's key is wrong");
+        } else {
+            secured_ = true;
+            takion_.secure(handshakeKey_, secret);
+        }
+    }
+
+    void onStreamInfo(const pb::Field& body) {
+        std::vector<Profile> profiles;
+        Bytes audio;
+        pb::read(body.data, body.size, [&](const pb::Field& f) {
+            if (f.id == 2 && f.data) audio.assign(f.data, f.data + f.size);
+            if (f.id != 1 || !f.data) return;
+            Profile profile;
+            pb::read(f.data, f.size, [&](const pb::Field& r) {
+                if (r.id == 1) profile.width = static_cast<unsigned>(r.number);
+                if (r.id == 2) profile.height = static_cast<unsigned>(r.number);
+                if (r.id == 3 && r.data) profile.headers.assign(r.data, r.data + r.size);
+            });
+            profiles.push_back(std::move(profile));
+        });
+        if (profiles.empty()) return;
+        const bool first = profiles_.empty();
+        profiles_ = std::move(profiles);
+        profile_.reset();
+        if (audio.size() >= 10)
+            listener_.onAudioFormat({audio[0], get32(&audio[2]), get32(&audio[6])});
+        sendMessage(pb::Writer().number(1, StreamInfoAck), 9);
+        if (!first) return;
+        sendMessage(pb::Writer().number(1, ControllerConnection).message(
+            22, pb::Writer().number(2, 1).number(3, 6)));  // connected, a DualSense
+        // What our microphone would sound like. The console expects to be told.
+        Bytes microphone = {1, 16, 0, 0, 0xbb, 0x80, 0, 0, 1, 0xe0, 0, 0, 0, 1};
+        sendMessage(pb::Writer().number(1, StreamInfo).message(
+            15, pb::Writer().bytes(2, microphone.data(), microphone.size())));
+    }
+
+    void onFrame(AssembledFrame&& f) {
+        if (f.profile >= profiles_.size()) return;
+        if (profile_ != f.profile) {
+            profile_ = f.profile;
+            const auto& p = profiles_[f.profile];
+            repair_.setHeaders(p.headers, settings_.codec);
+            listener_.onVideoFormat(p.width, p.height, p.headers);
+        }
+        const bool key = isKeyframe(f.data, settings_.codec);
+        const auto now = Clock::now();
+        ++stats_.frames;
+        stats_.restored += f.restored;
+        stats_.keyframes += key;
+        stats_.videoBytes += f.data.size();
+        const auto took = static_cast<uint64_t>(
+            std::chrono::duration_cast<std::chrono::microseconds>(now - f.firstPacket).count());
+        stats_.assemblyMicros += took;
+        stats_.assemblyMicrosMax = std::max(stats_.assemblyMicrosMax, took);
+        if (key) {
+            shown_.clear();
+            damaged_ = false;
+        } else if (damaged_) {
+            const auto decoded = [&](unsigned back) {
+                return std::find(shown_.begin(), shown_.end(),
+                                 static_cast<uint16_t>(f.index - back)) != shown_.end();
+            };
+            if (!repair_.repair(f.data, decoded)) {
+                ++stats_.skipped;
+                return;
+            }
+        }
+        if (!listener_.onVideoFrame({f.data.data(), f.data.size(), key, f.firstPacket}))
+            return reportDamage(f.index, f.index);
+        frozen_ = false;
+        shown_.push_back(f.index);
+        if (shown_.size() > kPicturesKept) {
+            shown_.pop_front();
+            // Nothing refers any further back than this.
+            if (distance(shown_.back(), shown_.front()) < static_cast<int>(kPicturesKept))
+                damaged_ = false;
+        }
+    }
+
+    void onLost(uint16_t first, uint16_t last) {
+        stats_.lost += static_cast<uint64_t>(distance(last, first) + 1);
+        reportDamage(first, last);
+    }
+
+    void reportDamage(uint16_t first, uint16_t last) {
+        sendMessage(pb::Writer().number(1, CorruptFrames).message(
+                        6, pb::Writer().number(1, first).number(2, last)), 2);
+        damaged_ = true;
+        if (!frozen_) nextKeyframeRequest_ = Clock::now() + kKeyframePatience;
+        frozen_ = true;
+    }
+
+    void askForKeyframe() {
+        nextKeyframeRequest_ = Clock::now() + kKeyframeRetry;
+        sendMessage(pb::Writer().number(1, KeyframeRequest), 2);
+    }
+
+    void onAudio(const AudioPacket& p) {
+        if (p.haptics) return;
+        for (unsigned i = 0; i < p.repeated + p.current; ++i) {
+            // Sent as the current ones and then the repeated older ones.
+            const auto index = static_cast<uint16_t>(p.frame - p.repeated + i);
+            const unsigned slot = i < p.repeated ? p.current + i : i - p.repeated;
+            if (!nextAudio_) {
+                if (i < p.repeated) continue;
+                nextAudio_ = index;
+            }
+            const int ahead = distance(index, *nextAudio_);
+            if (ahead < 0) continue;
+            for (int k = 0; k < std::min(ahead, 5); ++k) listener_.onAudioPacket(nullptr, 0);
+            listener_.onAudioPacket(p.data + slot * p.packetSize, p.packetSize);
+            nextAudio_ = static_cast<uint16_t>(index + 1);
+        }
+    }
+
+    // --- The loop -----------------------------------------------------------
+
+    void stream() {
+        streaming_ = true;
+        nextHeartbeat_ = nextReport_ = lastHeard_ = Clock::now();
+        pump(Clock::time_point::max(), [] { return false; });
+        streaming_ = false;
+    }
+
+    void timers(Clock::time_point now) {
+        takion_.tick(now);
+        assembler_.tick(now);
+        if (takion_.state() == Takion::State::Failed) end(Ending::Lost, "no acknowledgement");
+        if (!streaming_) return;
+        if (now >= nextHeartbeat_) {
+            nextHeartbeat_ = now + seconds(1);
+            sendMessage(pb::Writer().number(1, Heartbeat));
+        }
+        if (now >= nextReport_) {
+            nextReport_ = now + milliseconds(200);
+            takion_.reportQuality();
+        }
+        if (frozen_ && now >= nextKeyframeRequest_) askForKeyframe();
+        if (now > lastHeard_ + kSilence) end(Ending::Lost, "silence");
+        std::deque<PadState> pads;
+        {
+            const std::lock_guard lock(mutex_);
+            pads.swap(pads_);
+            stats_.packets = takion_.packets();
+            stats_.packetsLost = takion_.packetsLost();
+            shared_ = stats_;
+        }
+        for (const auto& p : pads) pad_.set(p);
+        while (const auto p = pad_.next(now)) takion_.sendPad(*p);
+        if (wantKeyframe.exchange(false)) askForKeyframe();
+        if (wantSleep.exchange(false)) sendControl(SleepConsole, {});
+    }
+
+    Clock::time_point deadline() const {
+        auto due = takion_.deadline();
+        if (const auto a = assembler_.deadline()) due = std::min(due, *a);
+        if (!streaming_) return due;
+        due = std::min({due, nextHeartbeat_, nextReport_, pad_.deadline()});
+        if (frozen_) due = std::min(due, nextKeyframeRequest_);
+        return due;
+    }
+
+    // Handles everything that happens until `done` holds or the time is up.
+    template <typename F>
+    bool pump(Clock::time_point until, F done) {
+        while (!ended_) {
+            if (done()) return true;
+            auto now = Clock::now();
+            if (now >= until) return false;
+            const auto due = std::min({until, deadline(), now + seconds(1)});
+            const auto wait = std::chrono::ceil<milliseconds>(due - now).count();
+            pollfd p[4] = {{stop_, POLLIN, 0}, {wake_, POLLIN, 0},
+                           {control_ ? control_->fd() : -1, POLLIN, 0},
+                           {udp_ ? udp_->fd() : -1, POLLIN, 0}};
+            ::poll(p, 4, static_cast<int>(std::max<int64_t>(wait, 0)));
+            if (p[0].revents) return end(Ending::Stopped);
+            if (p[1].revents) {
+                uint64_t count;
+                [[maybe_unused]] const auto n = ::read(wake_, &count, sizeof count);
+            }
+            if (p[3].revents) receiveStream();
+            if (p[2].revents) receiveControl();
+            timers(Clock::now());
+        }
+        return false;
+    }
+
+    void receiveStream() {
+        // A limit, so that a flood can't keep the controller waiting.
+        for (int i = 0; i < 64 && !ended_; ++i) {
+            uint8_t packet[2048];
+            const auto n = ::recv(udp_->fd(), packet, sizeof packet, 0);
+            if (n < 0) return;
+            const auto now = Clock::now();
+            lastHeard_ = now;
+            if (settings_.dropOneIn && streaming_ && random_() % settings_.dropOneIn == 0) continue;
+            takion_.receive(packet, static_cast<size_t>(n), now);
+        }
+    }
+
+    struct Profile {
+        unsigned width = 0, height = 0;
+        Bytes headers;
+    };
+
+    const std::string address_;
+    const Credentials credentials_;
+    const StreamSettings settings_;
+    SessionListener& listener_;
+    const int wake_, stop_;
+
+    Cipher cipher_;
+    uint64_t sentCount_ = 0, receivedCount_ = 0;
+    std::unique_ptr<net::Socket> control_, udp_;
+    Bytes controlIn_;
+    std::string sessionId_;
+
+    Takion takion_;
+    KeyExchange exchange_;
+    Block handshakeKey_{};
+    bool secured_ = false, streaming_ = false;
+    std::vector<Profile> profiles_;
+    std::optional<unsigned> profile_;
+    VideoAssembler assembler_;
+    PictureRepair repair_;
+    std::deque<uint16_t> shown_;  // the latest pictures that were decoded
+    bool damaged_ = false;        // some recent ones weren't
+    bool frozen_ = false;         // and nothing has been shown since
+    Clock::time_point nextKeyframeRequest_{};
+    std::optional<uint16_t> nextAudio_;
+    PadSender pad_;
+    Clock::time_point nextHeartbeat_{}, nextReport_{}, lastHeard_{};
+    Statistics stats_;
+    std::minstd_rand random_{1};
+
+    bool ended_ = false;
+    Ending ending_ = Ending::Stopped;
+    std::string detail_;
+
+    mutable std::mutex mutex_;
+    std::deque<PadState> pads_;
+    Statistics shared_;
+};
+
+Session::Session(std::string address, Credentials credentials, StreamSettings settings,
+                 SessionListener& listener)
+    : loop_(std::make_unique<Loop>(std::move(address), std::move(credentials), settings, listener)) {}
+Session::~Session() { stop(); }
+void Session::start() {
+    if (!thread_.joinable()) {
+        thread_ = std::thread([this] {
+            ::pthread_setname_np(::pthread_self(), "rp-network");
+            loop_->run();
+        });
+    }
+}
+void Session::stop() {
+    loop_->stop();
+    if (thread_.joinable()) thread_.join();
+}
+void Session::setPad(const PadState& pad) { loop_->setPad(pad); }
+void Session::requestKeyframe() { loop_->ask(loop_->wantKeyframe); }
+void Session::sleepConsole() { loop_->ask(loop_->wantSleep); }
+Statistics Session::statistics() const { return loop_->statistics(); }
+
+}  // namespace rp

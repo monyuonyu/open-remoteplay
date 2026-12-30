@@ -1,0 +1,301 @@
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {ActivityIndicator, BackHandler, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
+import {type GamepadEvent, useGamepadEventHandler} from '@amazon-devices/react-native-kepler';
+import {KeplerVideoSurfaceView} from '@amazon-devices/react-native-w3cmedia';
+import native, {type FoundConsole, type Saved} from 'remoteplay-native';
+
+import {applyEvent, Button, restingPad, wantsToLeave} from './pad';
+
+// The console sends each picture at the rate it's asked for, so a higher rate
+// also brings pictures sooner.
+const qualities = [
+  {name: 'light', label: '通信量を抑える（8 Mbps まで）', hevc: true, height: 1080, fps: 60, bitrateKbps: 8000},
+  {name: 'normal', label: '標準（15 Mbps まで）', hevc: true, height: 1080, fps: 60, bitrateKbps: 15000},
+  {name: 'high', label: '高画質・低遅延（30 Mbps まで）', hevc: true, height: 1080, fps: 60, bitrateKbps: 30000},
+];
+type Quality = (typeof qualities)[number];
+const qualityNamed = (name: string): Quality => qualities.find((q) => q.name === name) ?? qualities[1];
+
+// The console holds on to a connection that broke off for up to half a minute.
+const maxRetries = 12;
+
+interface ButtonProps {
+  label: string;
+  onPress: () => void;
+  first?: boolean;
+  small?: boolean;
+}
+
+const Choice = ({label, onPress, first, small}: ButtonProps) => {
+  const [focused, setFocused] = useState(false);
+  return (
+    <TouchableOpacity
+      activeOpacity={0.8}
+      hasTVPreferredFocus={first}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      onPress={onPress}
+      style={[styles.choice, small && styles.digit, focused && styles.focused]}>
+      <Text style={[styles.choiceText, focused && styles.focusedText]}>{label}</Text>
+    </TouchableOpacity>
+  );
+};
+
+const Home = ({saved, quality, message, onPlay, onQuality, onRegister}: {
+  saved: Saved;
+  quality: Quality;
+  message: string;
+  onQuality: () => void;
+  onPlay: () => void;
+  onRegister: () => void;
+}) => (
+  <View style={styles.page}>
+    <Text style={styles.title}>PS5 リモートプレイ</Text>
+    <Text style={styles.message}>
+      {message || (saved.registered ? '' : '最初に PS5 を登録してください')}
+    </Text>
+    {saved.registered ? (
+      <Choice first label={`${saved.console || 'PS5'} で遊ぶ`} onPress={onPlay} />
+    ) : null}
+    <Choice label={`画質：${quality.label}`} onPress={onQuality} />
+    <Choice first={!saved.registered} label="PS5 を登録する" onPress={onRegister} />
+    <Text style={styles.hint}>
+      終わるときは、リモコンの「戻る」か、コントローラーの L1 + R1 + OPTIONS
+    </Text>
+  </View>
+);
+
+const Register = ({onDone}: {onDone: (message: string) => void}) => {
+  const [consoles, setConsoles] = useState<FoundConsole[] | null>(null);
+  const [chosen, setChosen] = useState<FoundConsole | null>(null);
+  const [pin, setPin] = useState('');
+  const [message, setMessage] = useState('');
+
+  useEffect(() => {
+    let here = true;
+    native.searchConsoles()
+      .then((found) => here && setConsoles(found))
+      .catch((e: Error) => here && setMessage(e.message));
+    return () => {
+      here = false;
+    };
+  }, []);
+
+  const type = (digit: string) => {
+    if (!chosen || pin.length >= 8) return;
+    const next = pin + digit;
+    setPin(next);
+    if (next.length < 8) return;
+    setMessage('登録しています…');
+    native.registerConsole(chosen.address, next)
+      .then(() => onDone(`${chosen.name} を登録しました`))
+      .catch((e: Error) => {
+        setPin('');
+        setMessage(e.message);
+      });
+  };
+
+  if (!chosen) {
+    return (
+      <View style={styles.page}>
+        <Text style={styles.title}>登録する PS5 を選んでください</Text>
+        {consoles === null && !message ? <ActivityIndicator size="large" color="#fff" /> : null}
+        <Text style={styles.message}>
+          {message || (consoles?.length === 0 ? 'PS5 が見つかりません。電源を入れてください' : '')}
+        </Text>
+        {consoles?.map((c, i) => (
+          <Choice key={c.address} first={i === 0} label={c.name} onPress={() => setChosen(c)} />
+        ))}
+      </View>
+    );
+  }
+  return (
+    <View style={styles.page}>
+      <Text style={styles.title}>PS5 に出ている8桁の番号</Text>
+      <Text style={styles.message}>
+        {message || 'PS5 の 設定 → システム → リモートプレイ → 機器をペアリング'}
+      </Text>
+      <Text style={styles.pin}>{pin.padEnd(8, '・')}</Text>
+      {['123', '456', '789'].map((row, r) => (
+        <View key={row} style={styles.row}>
+          {row.split('').map((d) => (
+            <Choice key={d} small first={r === 0 && d === '1'} label={d} onPress={() => type(d)} />
+          ))}
+        </View>
+      ))}
+      <View style={styles.row}>
+        <Choice small label="0" onPress={() => type('0')} />
+        <Choice small label="消す" onPress={() => setPin((p) => p.slice(0, -1))} />
+      </View>
+    </View>
+  );
+};
+
+const Game = ({quality, onLeave, lastCircle}: {
+  quality: Quality;
+  onLeave: (message: string) => void;
+  lastCircle: React.MutableRefObject<number>;
+}) => {
+  const [stage, setStage] = useState('準備しています…');
+  const [playing, setPlaying] = useState(false);
+  const surface = useRef('');
+  const retries = useRef(0);
+  const left = useRef(false);
+
+  const leave = useCallback((message: string) => {
+    if (left.current) return;
+    left.current = true;
+    native.stop().finally(() => onLeave(message));
+  }, [onLeave]);
+
+  const play = useCallback(() => {
+    if (surface.current && !left.current)
+      native.play(surface.current, quality.hevc, quality.height, quality.fps, quality.bitrateKbps);
+  }, [quality]);
+
+  useEffect(() => {
+    native.setListener((type, text, values) => {
+      if (type === 'stage') setStage(text);
+      if (type === 'playing') {
+        setPlaying(true);
+        retries.current = 0;
+      }
+      if (type !== 'ended') return;
+      if (values.retry && retries.current < maxRetries) {
+        retries.current += 1;
+        setPlaying(false);
+        setStage('つなぎ直しています…');
+        // The console takes a moment to let go of the last connection.
+        native.stop().then(() => setTimeout(play, 2500));
+      } else {
+        leave(text);
+      }
+    });
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      // Vega also takes the controller's circle for the back button.
+      if (Date.now() - lastCircle.current > 300) leave('');
+      return true;
+    });
+    return () => {
+      native.setListener(() => {});
+      back.remove();
+    };
+  }, [lastCircle, leave, play]);
+
+  // Made once: it must not be touched while the picture is on it.
+  const picture = useMemo(() => (
+    <KeplerVideoSurfaceView
+      style={StyleSheet.absoluteFill}
+      onSurfaceViewCreated={(handle: string) => {
+        // Vega can say so twice for one surface.
+        if (surface.current === handle) return;
+        surface.current = handle;
+        play();
+      }}
+      onSurfaceViewDestroyed={() => {
+        surface.current = '';
+      }}
+    />
+  ), [play]);
+
+  return (
+    <View style={styles.game}>
+      {picture}
+      {playing ? null : (
+        <View style={[StyleSheet.absoluteFill, styles.page]}>
+          <ActivityIndicator size="large" color="#fff" />
+          <Text style={styles.message}>{stage}</Text>
+        </View>
+      )}
+    </View>
+  );
+};
+
+export const App = () => {
+  const [saved, setSaved] = useState<Saved>(() => native.load());
+  const [page, setPage] = useState<'home' | 'register' | 'game'>(
+    () => (saved.registered && saved.autoplay ? 'game' : 'home'),
+  );
+  const [message, setMessage] = useState('');
+  const [quality, setQuality] = useState(() => qualityNamed(saved.quality));
+
+  const goHome = useCallback((text: string) => {
+    setSaved(native.load());
+    setMessage(text);
+    setPage('home');
+  }, []);
+
+  // The one listener for the controller. While it's on, the controller no
+  // longer moves around the screen, so it's on only during a game.
+  const pad = useRef(restingPad);
+  const lastCircle = useRef(0);
+  const unused = useRef(new Set<string>());
+  const inGame = page === 'game';
+  const leaveGame = useRef(goHome);
+  leaveGame.current = goHome;
+  const {setEnabled} = useGamepadEventHandler(useCallback((event: GamepadEvent) => {
+    const next = applyEvent(pad.current, event);
+    if (next === pad.current) {
+      // Tells which buttons arrive that aren't used yet, once each.
+      const seen = `${event.eventType} ${event.eventKeyAction}`;
+      if (event.eventType !== 'axis' && !unused.current.has(seen)) {
+        unused.current.add(seen);
+        native.note(`unused controller event ${seen}`);
+      }
+      return;
+    }
+    // eslint-disable-next-line no-bitwise
+    if (next.buttons & Button.circle) lastCircle.current = Date.now();
+    pad.current = next;
+    native.setPad(next.buttons, next.l2, next.r2, next.leftX, next.leftY, next.rightX, next.rightY);
+    if (wantsToLeave(next)) native.stop().finally(() => leaveGame.current(''));
+  }, []));
+  useEffect(() => {
+    pad.current = restingPad;
+    setEnabled(inGame);
+  }, [inGame, setEnabled]);
+
+  useEffect(() => {
+    if (page !== 'register') return undefined;
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      goHome('');
+      return true;
+    });
+    return () => back.remove();
+  }, [goHome, page]);
+
+  if (page === 'game') return <Game quality={quality} onLeave={goHome} lastCircle={lastCircle} />;
+  if (page === 'register') return <Register onDone={goHome} />;
+  return (
+    <Home
+      saved={saved}
+      quality={quality}
+      message={message}
+      onPlay={() => setPage('game')}
+      onQuality={() => {
+        const next = qualities[(qualities.indexOf(quality) + 1) % qualities.length];
+        setQuality(next);
+        native.saveQuality(next.name);
+      }}
+      onRegister={() => setPage('register')}
+    />
+  );
+};
+
+const styles = StyleSheet.create({
+  game: {flex: 1, backgroundColor: '#000'},
+  page: {flex: 1, backgroundColor: '#0b1020', alignItems: 'center', justifyContent: 'center'},
+  title: {color: '#fff', fontSize: 52, fontWeight: '700', marginBottom: 16},
+  message: {color: '#b8c2dd', fontSize: 28, marginVertical: 20, minHeight: 40, textAlign: 'center'},
+  hint: {color: '#7f8aa8', fontSize: 22, marginTop: 48},
+  choice: {
+    minWidth: 520, paddingVertical: 22, paddingHorizontal: 40, margin: 10, borderRadius: 16,
+    backgroundColor: '#1c2745', alignItems: 'center',
+  },
+  digit: {minWidth: 130},
+  focused: {backgroundColor: '#fff'},
+  choiceText: {color: '#fff', fontSize: 32, fontWeight: '600'},
+  focusedText: {color: '#0b1020'},
+  row: {flexDirection: 'row'},
+  pin: {color: '#fff', fontSize: 64, letterSpacing: 14, marginBottom: 16},
+});

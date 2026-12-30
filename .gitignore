@@ -1,0 +1,11 @@
+ref/
+sdk-installer/
+build/
+node_modules/
+*.vpkg
+*.key
+secrets/
+app/assets/raw/setup
+docs/*.local.md
+app/buildinfo.json
+tv.local

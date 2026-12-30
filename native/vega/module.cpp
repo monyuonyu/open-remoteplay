@@ -1,0 +1,189 @@
+#include "module.h"
+
+#include <Kepler/turbomodule/KeplerTurboModuleRegistration.h>
+
+#include <algorithm>
+#include <cmath>
+#include <mutex>
+#include <optional>
+#include <stdexcept>
+#include <thread>
+
+#include "log.h"
+#include "player.h"
+#include "rp/discovery.h"
+#include "store.h"
+
+namespace rp {
+namespace {
+
+// Does the work on a thread of its own, so the screen stays responsive.
+template <typename F>
+tm::Promise inBackground(F work) {
+    return tm::Promise([work](std::shared_ptr<tm::Promise> promise) {
+        std::thread([work, promise] {
+            try {
+                work(*promise);
+            } catch (const std::exception& e) {
+                log(std::string("failed: ") + e.what());
+                promise->reject(tm::Error(e.what()));
+            }
+        }).detach();
+    });
+}
+
+int16_t stick(double v) { return static_cast<int16_t>(std::lround(std::clamp(v, -1.0, 1.0) * 32767)); }
+uint8_t trigger(double v) { return static_cast<uint8_t>(std::lround(std::clamp(v, 0.0, 1.0) * 255)); }
+
+}  // namespace
+
+struct RemotePlay::Shared {
+    std::mutex listenerMutex;
+    std::optional<tm::Callback> listener;
+    std::mutex playerMutex;
+    std::unique_ptr<Player> player;
+
+    void emit(const std::string& type, const std::string& text, const Player::Values& values) {
+        const std::lock_guard<std::mutex> lock(listenerMutex);
+        if (!listener) return;
+        tm::JSObject object;
+        for (const auto& [name, value] : values) object[name] = value;
+        try {
+            listener->invoke(type, text, object);
+        } catch (const std::exception& e) {
+            log(std::string("listener: ") + e.what());
+        }
+    }
+    void stop() {
+        std::unique_ptr<Player> old;
+        {
+            const std::lock_guard<std::mutex> lock(playerMutex);
+            old = std::move(player);
+        }
+    }
+};
+
+RemotePlay::RemotePlay() : tm::KeplerTurboModule("RemotePlay"), shared_(std::make_shared<Shared>()) {}
+RemotePlay::~RemotePlay() { shared_->stop(); }
+
+void RemotePlay::aggregateMethods(tm::MethodAggregator<tm::KeplerTurboModule>& m) const noexcept {
+    m.addMethod("load", &RemotePlay::load);
+    m.addMethod("saveQuality", &RemotePlay::saveQuality);
+    m.addMethod("note", &RemotePlay::note);
+    m.addMethod("setListener", &RemotePlay::setListener);
+    m.addMethod("searchConsoles", &RemotePlay::searchConsoles);
+    m.addMethod("registerConsole", &RemotePlay::registerConsole);
+    m.addMethod("play", &RemotePlay::play);
+    m.addMethod("stop", &RemotePlay::stop);
+    m.addMethod("setPad", &RemotePlay::setPad);
+}
+
+tm::JSObject RemotePlay::load() {
+    tm::JSObject out;
+    const auto s = loadSettings();
+    out["account"] = s.account.has_value();
+    out["console"] = s.console ? s.console->name : std::string();
+    out["registered"] = s.console.has_value();
+    out["autoplay"] = s.autoplay;
+    out["quality"] = s.quality;
+    return out;
+}
+
+void RemotePlay::saveQuality(std::string name) {
+    auto s = loadSettings();
+    s.quality = std::move(name);
+    try {
+        saveSettings(s);
+    } catch (const std::exception& e) {
+        log(e.what());  // it holds until the app closes
+    }
+}
+
+void RemotePlay::note(std::string text) { log("app: " + text); }
+
+void RemotePlay::setListener(tm::Callback listener) {
+    const std::lock_guard<std::mutex> lock(shared_->listenerMutex);
+    shared_->listener = std::move(listener);
+}
+
+tm::Promise RemotePlay::searchConsoles() {
+    return inBackground([](tm::Promise& promise) {
+        tm::JSArray out;
+        for (const auto& c : search()) {
+            if (c.model != Model::PS5) continue;
+            tm::JSObject o;
+            o["name"] = c.name;
+            o["address"] = c.address;
+            o["awake"] = c.state == PowerState::Ready;
+            out.push_back(o);
+        }
+        promise.resolve(out);
+    });
+}
+
+tm::Promise RemotePlay::registerConsole(std::string address, std::string pin) {
+    return inBackground([address, pin](tm::Promise& promise) {
+        auto s = loadSettings();
+        if (!s.account) throw std::runtime_error("先に PSN のアカウント ID を設定してください");
+        const auto r = registerWith(address, *s.account, pin);
+        if (r.error != RegisterError::None) throw std::runtime_error(describe(r.error));
+        s.console = r.credentials;
+        s.address = address;
+        saveSettings(s);
+        promise.resolve(true);
+    });
+}
+
+void RemotePlay::play(std::string window, bool hevc, double height, double fps, double bitrateKbps) {
+    log("play on surface " + window + " at " + std::to_string(int(bitrateKbps)) + " kbps");
+    shared_->stop();
+    const auto s = loadSettings();
+    if (!s.console) {
+        shared_->emit("ended", "PS5 が登録されていません", {{"retry", 0}});
+        return;
+    }
+    StreamSettings stream;
+    stream.codec = hevc ? Codec::Hevc : Codec::H264;
+    stream.height = static_cast<unsigned>(height);
+    stream.width = stream.height * 16 / 9;
+    stream.fps = static_cast<unsigned>(fps);
+    stream.bitrateKbps = static_cast<unsigned>(bitrateKbps);
+    stream.dropOneIn = s.dropOneIn;
+    // Weakly held: the player belongs to what it reports to.
+    const std::weak_ptr<Shared> weak = shared_;
+    auto player = std::make_unique<Player>(
+        s, stream, std::stoll(window),
+        [weak](const std::string& type, const std::string& text, const Player::Values& values) {
+            if (const auto shared = weak.lock()) shared->emit(type, text, values);
+        });
+    const std::lock_guard<std::mutex> lock(shared_->playerMutex);
+    shared_->player = std::move(player);
+}
+
+tm::Promise RemotePlay::stop() {
+    return inBackground([shared = shared_](tm::Promise& promise) {
+        shared->stop();
+        promise.resolve(true);
+    });
+}
+
+void RemotePlay::setPad(double buttons, double l2, double r2, double leftX, double leftY,
+                        double rightX, double rightY) {
+    PadState p;
+    p.buttons = static_cast<uint32_t>(buttons);
+    p.l2 = trigger(l2);
+    p.r2 = trigger(r2);
+    p.leftX = stick(leftX);
+    p.leftY = stick(leftY);
+    p.rightX = stick(rightX);
+    p.rightY = stick(rightY);
+    const std::lock_guard<std::mutex> lock(shared_->playerMutex);
+    if (shared_->player) shared_->player->setPad(p);
+}
+
+}  // namespace rp
+
+extern "C" __attribute__((visibility("default"))) void autoLinkKeplerTurboModulesV1() noexcept {
+    using namespace rp;
+    KEPLER_REGISTER_TURBO_MODULE(RemotePlay);
+}
