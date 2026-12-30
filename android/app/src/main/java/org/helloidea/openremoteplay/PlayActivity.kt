@@ -3,6 +3,7 @@ package org.helloidea.openremoteplay
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.hardware.input.InputManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -20,6 +21,7 @@ import android.view.SurfaceView
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.TextView
 import java.io.IOException
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
@@ -36,6 +38,7 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
     private lateinit var controls: TouchControls
     private lateinit var badge: LineBadge
     private lateinit var panel: LinePanel
+    private lateinit var meter: TextView
     @Volatile private var wanted = false
     private var player = 0L  // set by the worker, under the lock
     private val lock = Any()
@@ -54,12 +57,21 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
         showControls(!hasController())
         getSystemService(InputManager::class.java).registerInputDeviceListener(devices, main)
         badge = LineBadge(this)
-        panel = LinePanel(this, ::change)
+        panel = LinePanel(this, saved.getBoolean("meter", false), ::change) { on ->
+            saved.edit().putBoolean("meter", on).apply()
+            meter.visibility = if (on) View.VISIBLE else View.GONE
+            measure()
+        }
+        meter = Look.text(this, "", 11f, Color.argb(210, 255, 255, 255)).apply {
+            setShadowLayer(3f, 0f, 0f, Color.BLACK)  // to be read on a bright picture, too
+            visibility = if (saved.getBoolean("meter", false)) View.VISIBLE else View.GONE
+        }
         steps = StepsView(this, ::again) { leave("") }
         setContentView(FrameLayout(this).apply {
             addView(picture, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
             addView(controls, FrameLayout.LayoutParams(-1, -1))
             val gap = (12 * resources.displayMetrics.density).toInt()
+            addView(meter, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply { setMargins(gap, gap / 4, 0, 0) })
             addView(panel, FrameLayout.LayoutParams((400 * resources.displayMetrics.density).toInt(), -2,
                 Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = gap })
             addView(steps, FrameLayout.LayoutParams(-1, -1))
@@ -108,6 +120,7 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
 
     override fun onDestroy() {
         super.onDestroy()
+        main.removeCallbacks(ticking)
         main.removeCallbacks(watch)
         getSystemService(InputManager::class.java).unregisterInputDeviceListener(devices)
         worker.shutdown()
@@ -259,7 +272,7 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
         if (what == Native.RUMBLE) return rumble(detail.toInt())
         main.post {
             when {
-                what == Native.PLAYING -> { steps.finish(); retries = 0; showLine(); watchLine() }
+                what == Native.PLAYING -> { steps.finish(); retries = 0; showLine(); watchLine(); measure() }
                 what == Native.CONNECTED -> steps.go(if (far == null) 2 else 5)
                 what == Native.RETRY && retries++ < 12 -> {
                     main.removeCallbacks(watch)
@@ -297,32 +310,49 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
     private fun narrow(line: IntArray) = thrifty() == 0 && line[1] in 1 until bitRate() / 2
 
     private var began = 0  // the bit rate this session was started with, which it can't go beyond
-    private var before = 0
+    private var before = 0  // kilobytes in this session, when last looked at
     private var beforeAt = 0L
+    private var earlier = 0  // kilobytes in the sessions before this one, as when the quality was changed
+    private var measuring = false
 
     private fun showPanel() {
         badge.animate().cancel()
         badge.alpha = 0f
         panel.translationY = belowTouchpad()
-        before = -1
         panel.show(bitRate())
-        measure.run()
+        measure()
     }
 
     private fun belowTouchpad() =
         if (controls.visibility == View.VISIBLE) min(controls.height.toFloat(), controls.width / 1.9f) * .2f else 0f
 
+    private fun measure() {
+        if (measuring) return
+        measuring = true
+        beforeAt = 0
+        ticking.run()
+    }
+
     /** Once a second, as long as somebody looks. */
-    private val measure = object : Runnable {
+    private val ticking = object : Runnable {
         override fun run() {
-            main.removeCallbacks(this)
-            if (panel.visibility != View.VISIBLE) return
-            val line = synchronized(lock) { if (player == 0L) null else Native.line(player) } ?: return panel.hide()
+            val line = synchronized(lock) { if (player == 0L) null else Native.line(player) }
+            if (line == null || panel.visibility != View.VISIBLE && meter.visibility != View.VISIBLE) {
+                measuring = false
+                if (line == null) panel.hide()
+                return
+            }
+            if (line[2] < before) {  // another session has begun
+                earlier += before
+                beforeAt = 0
+            }
             val at = System.nanoTime()
-            val now = if (before < 0) -1 else ((line[2] - before) * 8 / ((at - beforeAt) / 1e9)).toInt()
+            val now = if (beforeAt == 0L) -1 else ((line[2] - before) * 8 / ((at - beforeAt) / 1e9)).toInt()
             before = line[2]
             beforeAt = at
-            panel.tell(away(), narrow(line), now, line[2])
+            val total = earlier + line[2]
+            panel.tell(away(), narrow(line), now, total)
+            if (now >= 0) meter.text = "${LinePanel.speed(now)} ・ ${LinePanel.amount(total)}"
             main.postDelayed(this, 1000)
         }
     }

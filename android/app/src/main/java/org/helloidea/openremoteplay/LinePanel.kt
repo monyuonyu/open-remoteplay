@@ -7,13 +7,15 @@ import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
+import android.widget.Switch
 import android.widget.TextView
 import java.util.Locale
 import org.helloidea.openremoteplay.Look.dp
 
 /** Shown for a while after a touch: what the connection is like and takes, and the qualities to change to. */
 @SuppressLint("ViewConstructor")
-class LinePanel(context: Context, private val onQuality: (Quality) -> Unit) : LinearLayout(context) {
+class LinePanel(context: Context, always: Boolean, private val onQuality: (Quality) -> Unit, private val onAlways: (Boolean) -> Unit) :
+    LinearLayout(context) {
     private val head = Look.text(context, "", 15f, bold = true)
     private val use = Look.text(context, "", 14f, Look.soft)
     private val buttons = ArrayList<TextView>()
@@ -48,6 +50,17 @@ class LinePanel(context: Context, private val onQuality: (Quality) -> Unit) : Li
             track.addView(b, LayoutParams(0, context.dp(40), 1f))
         }
         addView(track, LayoutParams(-1, -2).apply { topMargin = context.dp(10) })
+        addView(Switch(context).apply {
+            text = "通信量をいつも小さく出す"
+            textSize = 14f
+            setTextColor(Look.soft)
+            isChecked = always
+            isFocusable = false
+            setOnCheckedChangeListener { _, on ->
+                onAlways(on)
+                stay()
+            }
+        }, LayoutParams(-1, context.dp(40)).apply { topMargin = context.dp(6) })
     }
 
     fun show(kbps: Int) {
@@ -66,8 +79,13 @@ class LinePanel(context: Context, private val onQuality: (Quality) -> Unit) : Li
     /** [now] in kbit/s, or negative when it isn't known yet; [total] in kilobytes. */
     fun tell(far: Boolean, narrow: Boolean, now: Int, total: Int) {
         head.text = (if (far) "外から" else "家の中") + if (narrow) "・混んでいます" else "・良好"
-        val used = if (total < 1_000_000) "${total / 1000} MB" else String.format(Locale.ROOT, "%.2f GB", total / 1e6)
-        use.text = (if (now < 0) "" else String.format(Locale.ROOT, "%.1f Mbps ・ ", now / 1000f)) + "今回 $used"
+        use.text = (if (now < 0) "" else "${speed(now)} ・ ") + "今回 ${amount(total)}"
+    }
+
+    companion object {
+        fun speed(kbps: Int): String = String.format(Locale.ROOT, "%.1f Mbps", kbps / 1000f)
+        fun amount(kilobytes: Int): String =
+            if (kilobytes < 1_000_000) "${kilobytes / 1000} MB" else String.format(Locale.ROOT, "%.2f GB", kilobytes / 1e6)
     }
 
     fun hide() {
