@@ -1,0 +1,146 @@
+# How PS5 remote play works
+
+What happens between pressing "play" and seeing your PS5 on another screen, step by step. If you
+don't program, the first lines of each section are enough; if you do, the tables are for you.
+[日本語](ja.md)
+
+> **Who worked this out.** The protocol was reverse engineered by the people behind
+> [Chiaki](https://git.sr.ht/~thestr4ng3r/chiaki), [chiaki-ng](https://github.com/streetpea/chiaki-ng)
+> and others. We read their work and wrote a client from scratch. What's marked 🔬 we measured
+> ourselves, on one PS5 (system 14.42) and one Fire TV Stick (Vega OS 2.1), so it may differ
+> elsewhere. None of this is official documentation from Sony.
+
+## The whole of it
+
+```mermaid
+sequenceDiagram
+    participant C as App
+    participant P as PS5
+    C->>P: Anyone there? (UDP 9302)
+    P-->>C: A PS5, and I'm on
+    Note over C,P: Only the first time: registering
+    C->>P: Let me in, here's the number on your screen (TCP 9295)
+    P-->>C: Use these keys from now on
+    Note over C,P: Every time you play
+    C->>P: I have the keys (TCP 9295)
+    P-->>C: A control connection
+    C->>P: And a stream, please (UDP 9296)
+    P-->>C: They agree on a secret
+    loop 60 times a second
+        P-->>C: Pictures and sound
+        C->>P: Buttons and sticks
+    end
+```
+
+## 1. Finding it
+
+The app calls out to everyone at home and waits for an answer. A PS5 in rest mode can answer too,
+depending on its settings.
+
+| What | To | Contents |
+|---|---|---|
+| Search | UDP 9302 | `SRCH * HTTP/1.1` and `device-discovery-protocol-version:00030010` |
+| Answer | | `HTTP/1.1 200` when on, `620` when resting; its name, ID and type |
+| Wake up | UDP 9302 | `WAKEUP * HTTP/1.1` with the registration key, as a decimal `user-credential` |
+
+🔬 **If nothing answers, suspect your own firewall.** After calling out to everyone, it can't tell that
+the PS5 answering is someone you spoke to, and may drop the reply. Asking each address gets through.
+
+## 2. Registering
+
+The eight-digit number on the console's screen proves you're allowed. It's needed once.
+
+1. Send `SRC3` to UDP 9295. Only a console showing its number answers, with `RES3`.
+2. Send the number of your PSN account, encrypted, to `/sie/ps5/rp/sess/rgst` on TCP 9295. The eight
+   digits are part of the encryption key, so without them it comes out wrong.
+3. The console returns two keys for later, `PS5-RegistKey` and `RP-Key`.
+
+With those two keys, anyone on the network can use that console. Treat them like a spare house key.
+
+## 3. Connecting
+
+There are two connections: control over TCP, and the stream over UDP.
+
+**Control (TCP 9295).** `/sie/ps5/rp/sess/init` returns a nonce. That and the registration key make the
+encryption for `/sie/ps5/rp/sess/ctrl`, which then carries "still there?" messages and commands such as
+going to rest mode.
+
+**Stream (UDP 9296).** This is "Takion", a protocol much like the SCTP standard.
+
+```mermaid
+sequenceDiagram
+    participant C as App
+    participant P as PS5
+    C->>P: INIT
+    P-->>C: INIT ACK, with a cookie
+    C->>P: COOKIE, the same one
+    P-->>C: COOKIE ACK
+    C->>P: BIG: the quality we'd like, and a public key
+    P-->>C: BANG: the console's public key
+    Note over C,P: Encrypted from here on
+    P-->>C: STREAMINFO: formats of video and sound
+```
+
+Exchanging public keys (ECDH on secp256k1) gives both sides a secret that never travels, so someone
+listening in can't read the stream.
+
+| For | How |
+|---|---|
+| Control messages | AES-128-CFB, with an IV made from each message's number |
+| Video, sound, input | XOR with a long key stream made with AES-128; each packet says how far along it is |
+| Spotting changes | Four bytes of an AES-128-GCM tag, with a new key every 45,000 bytes |
+
+## 4. Receiving pictures
+
+A picture is too large for one packet, so it comes in pieces, which can arrive out of order or not at all.
+
+**Lost pieces can be worked out.** The console adds spare packets computed from the others. Send three
+numbers and their sum, and any one of them can go missing. (Really it's a Reed-Solomon code over GF(2⁸)
+with a Cauchy matrix: as many packets can be lost as there are spares.)
+
+**When the spares aren't enough**, the app reports which picture was damaged.
+
+🔬 We compared two ways to go on:
+
+| Way | Picture stands still for |
+|---|---|
+| Wait for a complete new picture, a keyframe | about 37 pictures (0.6 s) |
+| Use what the console sends next, built on an older picture that did arrive | **about 2 pictures (0.03 s)** |
+
+## 5. Sending input
+
+Buttons are sent as changes, and sticks as positions.
+
+- **Buttons.** Events such as "cross pressed" or "L2 half way" are numbered, and each packet repeats the
+  last few, so the next packet makes up for a lost one. The final packet is sent a few more times:
+  losing "released" would leave the button held down.
+- **Sticks** are sent as soon as they move, and five times a second when they don't.
+
+## What we measured
+
+🔬 **The console sends each picture at a steady rate**, set by the bit rate you ask for. This is how long
+first pictures of about the same size took to arrive (a still scene, once each):
+
+| Bit rate asked for | Time to arrive |
+|---|---|
+| 5 Mbps | 63 ms |
+| 8 Mbps | 40 ms |
+| 15 Mbps | 21 ms |
+| 30 Mbps | 14 ms |
+
+So a higher bit rate doesn't only look better, it also responds sooner.
+
+🔬 **The Fire TV Stick's decoder waits about half a second for a picture that never comes.** Each HEVC
+picture lists older ones that may still be needed. If a lost one is on the list the decoder waits for it,
+even when it isn't used, and everything behind it piled up until we saw 10 fps. Taking lost pictures off
+the list before decoding kept it at 60 fps with one packet in twelve thrown away
+([reference.cpp](../../core/src/reference.cpp)).
+
+🔬 **The decoder takes about a quarter of a second to start.** Starting it before connecting saves the
+first pictures.
+
+## Further reading
+
+- All of the above, as code: [core/](../../core)
+- The originals: [Chiaki](https://git.sr.ht/~thestr4ng3r/chiaki) and
+  [chiaki-ng](https://github.com/streetpea/chiaki-ng)

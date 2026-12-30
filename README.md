@@ -21,13 +21,15 @@ the home, PS4.
 | Fire TV (Vega OS) | plays |
 | Linux | streams, decoded by the graphics hardware (VAAPI); little tested |
 | Windows, macOS | builds; not run against a console yet |
-| Android, iOS, Fire OS | planned |
+| Android, Fire OS 7 and later | builds; not run yet |
+| iOS | planned |
 
 ## How it's built
 
 `core/` is a C++17 library that finds, registers with and streams from a
 console, and knows nothing of any platform. `native/` and `app/` are the Vega
-app around it. See [docs/00-design.md](docs/00-design.md) (in Japanese).
+app around it. [How PS5 remote play works](docs/protocol/en.md) explains the
+protocol, with pictures. See also [docs/00-design.md](docs/00-design.md) (in Japanese).
 
     git clone --recurse-submodules https://github.com/monyuonyu/open-remoteplay
     cmake -S core -B build/asan -G Ninja -DRP_SANITIZE=ON -DCMAKE_BUILD_TYPE=RelWithDebInfo
