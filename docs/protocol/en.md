@@ -158,9 +158,12 @@ What's different from home:
 - Announcing the path takes the console's address **and which of our own it will be talking to**. With that
   left empty the console accepts the path, but never says a word on it.
 - The console repeats its offers. Taking an old one for that of the second path, we knocked in vain.
+- Knocking only once the console has said that it got our addresses. Starting earlier, none of five tries
+  from a mobile network got through.
 - Leaving without a goodbye kept the console "in use" for about three minutes.
 
-We've only done this from inside the home so far, not from another network. If both routers use a new port
+With that order put right, a phone on nothing but its mobile network got through (once, 720p at about
+30 fps). If both routers use a new port
 for everybody they talk to, this way shouldn't work.
 
 The steps in detail are in the [design notes](../01-from-anywhere.md) (in Japanese).
