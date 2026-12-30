@@ -24,7 +24,7 @@ class Stage : PlayActivity() {
 
     override fun line(): IntArray? {
         kilobytes += 1100
-        return intArrayOf(1, if (scene == "busy") 1500 else 0, kilobytes, 0, 0)
+        return intArrayOf(1, if (scene == "busy") 1500 else 0, kilobytes, 0, 0, 0)
     }
 
     override fun away() = scene == "busy"

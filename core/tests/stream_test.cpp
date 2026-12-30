@@ -6,6 +6,7 @@
 
 #include "../src/bytes.h"
 #include "../src/erasure.h"
+#include "../src/reach.h"
 #include "../src/stream_cipher.h"
 #include "../src/text.h"
 #include "../src/video_assembler.h"
@@ -180,6 +181,24 @@ static void assembling() {
     }
 }
 
+static void reaching() {
+    const auto after = [](Reach& r, unsigned lost, unsigned used, unsigned target) {
+        for (int s = 0; s < 60; ++s) r.update(60, s < static_cast<int>(lost) ? 1 : 0, used, target);
+        return r.next();
+    };
+    Reach good(100000);
+    CHECK(after(good, 1, 3000, 97000) == 100000);   // hardly any data: it could be anything
+    CHECK(after(good, 1, 20000, 60000) == 100000);  // the console had to come down
+    CHECK(after(good, 10, 20000, 97000) == 100000); // neither good nor bad
+    CHECK(after(good, 1, 20000, 97000) == 150000);
+    CHECK(after(good, 1, 20000, 97000) == 150000);  // one step for each session
+    CHECK(after(good, 30, 20000, 97000) == 66666);
+    CHECK(after(good, 0, 20000, 97000) == 66666);   // bad once is bad enough
+    Reach high(225000), low(30000);
+    CHECK(after(high, 0, 20000, 218000) == Reach::kHighest);
+    CHECK(after(low, 60, 20000, 20000) == Reach::kLowest);
+}
+
 static void messages() {
     pb::Writer inner;
     inner.number(1, 300).bytes(2, "ab");
@@ -208,6 +227,7 @@ int main() {
     ciphers();
     erasures();
     assembling();
+    reaching();
     messages();
     return finish();
 }

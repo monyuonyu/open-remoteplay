@@ -1,6 +1,7 @@
 #pragma once
 #include <optional>
 #include <cstdint>
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <memory>
@@ -26,7 +27,7 @@ struct StreamSettings {
     // share of them, and takes about the same data. A lower resolution didn't
     // help, and a higher one made it worse.
     void limit(unsigned kbps) {
-        bitrateKbps = kbps;
+        bitrateKbps = std::min(kbps, kMostKbps);
         if (kbps > kLeastKbps) return;
         bitrateKbps = kLeastKbps;
         packetSize = 400;
@@ -35,6 +36,7 @@ struct StreamSettings {
         fps = 60;
     }
     static constexpr unsigned kLeastKbps = 2000;
+    static constexpr unsigned kMostKbps = 240000;  // told of 300 Mbit/s a PS5 sends no picture at all
     bool thrifty = false;  // look for the least that will do, starting from bitrateKbps
     unsigned enoughKbps = 0;  // for that: what was found the last time
     unsigned dropOneIn = 0;  // for tests: ignore one stream packet in this many
@@ -91,6 +93,7 @@ struct Statistics {
     double roundTripMs = 0, queueMs = 0;  // the second is what of it was spent waiting on the way
     unsigned enoughKbps = 0;  // when thrifty: the least that did, to begin with next time
     bool stuck = false;       // when thrifty: it takes a new session to get enough again
+    unsigned nextKbps = 0;    // at 30 Mbit/s and more, at home: what this line may take, to begin with next time
     unsigned targetKbps = 0;  // what the console allows itself by now
 };
 

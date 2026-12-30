@@ -328,7 +328,12 @@ open class PlayActivity : Activity(), SurfaceHolder.Callback {
 
     /** What was enough goes on to the next time. Now and then a scene wants more than the console gives by itself. */
     private fun learn(line: IntArray) {
-        if (saved.getInt("kbps", 15000) != qualities[0].kbps || line[3] == 0) return
+        val chosen = saved.getInt("kbps", 15000)
+        if (chosen == qualities.last().kbps && line[5] != 0 && line[5] != saved.getInt("reach", chosen)) {
+            saved.edit().putInt("reach", line[5]).apply()
+            Log.i("RemotePlay", "next time from ${line[5]} kbit/s")
+        }
+        if (chosen != qualities[0].kbps || line[3] == 0) return
         val new = line[3]
         if (new != saved.getInt("enough", 0)) saved.edit().putInt("enough", new).apply()
         val at = System.nanoTime()
@@ -343,7 +348,12 @@ open class PlayActivity : Activity(), SurfaceHolder.Callback {
 
     /** A mobile network rarely holds more, and slowing down takes the console a few seconds. */
     private fun bitRate(): Int {
-        val wanted = saved.getInt("kbps", 15000)
+        val chosen = saved.getInt("kbps", 15000)
+        val wanted = when {
+            chosen != qualities.last().kbps -> chosen
+            far != null -> 30000  // the internet isn't for bursts like that
+            else -> saved.getInt("reach", chosen)
+        }
         return if (getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered) min(wanted, 8000) else wanted
     }
 

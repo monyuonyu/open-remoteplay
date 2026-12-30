@@ -13,6 +13,7 @@
 
 #include "bytes.h"
 #include "net.h"
+#include "reach.h"
 #include "reference.h"
 #include "control_link.h"
 #include "crypto.h"
@@ -663,6 +664,7 @@ private:
 
     void stream() {
         streaming_ = true;
+        if (!settings_.thrifty && !paths_ && settings_.bitrateKbps >= Reach::kLowest) reach_.emplace(settings_.bitrateKbps);
         nextHeartbeat_ = nextReport_ = lastHeard_ = Clock::now();
         pump(Clock::time_point::max(), [] { return false; });
         streaming_ = false;
@@ -696,6 +698,16 @@ private:
                 lostBefore_ = stats_.lost;
                 stats_.enoughKbps = thrift_.enough();
                 stats_.stuck = thrift_.stuck();
+            }
+            if (reach_ && now >= nextReach_) {
+                nextReach_ = now + seconds(1);
+                reach_->update(static_cast<unsigned>(stats_.frames - cameBefore_),
+                               static_cast<unsigned>(stats_.lost - lostBefore_),
+                               static_cast<unsigned>((stats_.bytes - bytesBefore_) * 8 / 1000), stats_.targetKbps);
+                cameBefore_ = stats_.frames;
+                lostBefore_ = stats_.lost;
+                bytesBefore_ = stats_.bytes;
+                stats_.nextKbps = reach_->next();
             }
             line_.keepLossesQuiet(settings_.thrifty);
             const unsigned asked = limitKbps, thrifty = settings_.thrifty ? thrift_.limit() : 0;
@@ -810,8 +822,9 @@ private:
     PadSender pad_;
     LineWatch line_;
     Thrift thrift_{settings_.enoughKbps};
-    uint64_t cameBefore_ = 0, lostBefore_ = 0;
-    Clock::time_point nextThrift_{};
+    std::optional<Reach> reach_;  // this or the one above
+    uint64_t cameBefore_ = 0, lostBefore_ = 0, bytesBefore_ = 0;
+    Clock::time_point nextThrift_{}, nextReach_{};
     uint64_t reported_ = 0, reportedLost_ = 0;
     Clock::time_point nextHeartbeat_{}, nextReport_{}, lastHeard_{};
     Statistics stats_;

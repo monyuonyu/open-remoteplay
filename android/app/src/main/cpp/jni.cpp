@@ -334,13 +334,15 @@ NATIVE(void, limit)(JNIEnv*, jobject, jlong player, jint kbps) {
 }
 
 // How the line does: ms that packets wait on the way, the console's limit in kbit/s, the kilobytes so far;
-// when thrifty also the least that was enough, and whether it takes a new start to get that again.
+// when thrifty also the least that was enough, and whether it takes a new start to get that again;
+// at high rates what to begin with the next time.
 NATIVE(jintArray, line)(JNIEnv* env, jobject, jlong player) {
     const auto s = reinterpret_cast<Player*>(player)->session.statistics();
     const jint values[] = {static_cast<jint>(s.queueMs), static_cast<jint>(s.targetKbps),
-                           static_cast<jint>(s.bytes / 1000), static_cast<jint>(s.enoughKbps), s.stuck ? 1 : 0};
-    const auto out = env->NewIntArray(5);
-    env->SetIntArrayRegion(out, 0, 5, values);
+                           static_cast<jint>(s.bytes / 1000), static_cast<jint>(s.enoughKbps), s.stuck ? 1 : 0,
+                           static_cast<jint>(s.nextKbps)};
+    const auto out = env->NewIntArray(6);
+    env->SetIntArrayRegion(out, 0, 6, values);
     return out;
 }
 
