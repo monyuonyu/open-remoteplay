@@ -73,7 +73,7 @@
     <string name="mark_done">Fertig</string>
     <string name="mark_skipped">Übersprungen</string>
     <string name="mark_failed">Fehlgeschlagen</string>
-    <string name="again">Erneut versuchen</string>
+    <string name="again">Nochmal</string>
     <string name="back">Zurück</string>
     <string name="not_found">PS5 nicht gefunden. Prüfe, ob sie eingeschaltet ist, und prüfe das WLAN.</string>
     <string name="not_woken">Die PS5 ist nicht aufgewacht. Schalte sie ein und erlaube in den Energiespareinstellungen das Einschalten über das Netzwerk.</string>

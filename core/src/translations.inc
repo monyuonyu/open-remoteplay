@@ -93,7 +93,7 @@
 {"This program never sees your password. Only the number of your account is kept.", {"此程序看不到您的密码。只保存账户编号。", "此程式看不到您的密碼。只保存帳號編號。", "이 프로그램은 비밀번호를 볼 수 없습니다. 계정 번호만 저장합니다.", "Dieses Programm sieht dein Passwort nie. Nur die Kontonummer wird gespeichert.", "Ce programme ne voit jamais votre mot de passe. Seul le numéro de votre compte est gardé.", "Este programa nunca ve tu contraseña. Solo se guarda el número de tu cuenta.", "Este programa nunca vê sua senha. Só o número da sua conta é guardado.", "Questo programma non vede mai la tua password. Conserva solo il numero dell’account."}},
 {"Touchpad", {"触摸板", "觸控板", "터치패드", "Touchpad", "Pavé tactile", "Panel táctil", "Touchpad", "Touchpad"}},
 {"Triangle", {"三角键", "三角鈕", "세모 버튼", "Dreieck", "Triangle", "Triángulo", "Triângulo", "Triangolo"}},
-{"Try again", {"重试", "再試一次", "다시 시도", "Erneut versuchen", "Réessayer", "Reintentar", "Tentar de novo", "Riprova"}},
+{"Try again", {"重试", "再試一次", "다시 시도", "Nochmal", "Réessayer", "Reintentar", "Tentar de novo", "Riprova"}},
 {"Up to 15 Mbps", {"最高 15 Mbps", "最高 15 Mbps", "최대 15 Mbps", "Bis zu 15 Mbps", "Jusqu’à 15 Mbps", "Hasta 15 Mbps", "Até 15 Mbps", "Fino a 15 Mbps"}},
 {"Up to 8 Mbps", {"最高 8 Mbps", "最高 8 Mbps", "최대 8 Mbps", "Bis zu 8 Mbps", "Jusqu’à 8 Mbps", "Hasta 8 Mbps", "Até 8 Mbps", "Fino a 8 Mbps"}},
 {"Use", {"使用", "使用", "사용", "Nehmen", "Utiliser", "Usar", "Usar", "Usa"}},
