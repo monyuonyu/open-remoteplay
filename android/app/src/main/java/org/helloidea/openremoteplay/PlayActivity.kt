@@ -3,6 +3,7 @@ package org.helloidea.openremoteplay
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.hardware.input.InputManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -41,16 +42,21 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
         picture.holder.addCallback(this)
         picture.isFocusable = true
         picture.setOnCapturedPointerListener { _, e -> onTouchpad(e) }
-        controls = TouchControls(this) { touched = it; send() }
+        controls = TouchControls(this, { showControls(false) }) { touched = it; send() }
         // A TV has no use for them, nor has a phone with a controller.
-        controls.visibility = if (packageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN) &&
-            InputDevice.getDeviceIds().none { id -> InputDevice.getDevice(id)?.let { isController(it.sources) } == true }
-        ) View.VISIBLE else View.GONE
+        showControls(!hasController())
+        getSystemService(InputManager::class.java).registerInputDeviceListener(devices, main)
         status = TextView(this).apply { textSize = 20f; gravity = Gravity.CENTER }
         setContentView(FrameLayout(this).apply {
             addView(picture, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
             addView(status, FrameLayout.LayoutParams(-1, -1))
             addView(controls, FrameLayout.LayoutParams(-1, -1))
+            // While they're hidden, a touch brings them back.
+            setOnTouchListener { v, e ->
+                if (e.actionMasked == MotionEvent.ACTION_UP) v.performClick()
+                true
+            }
+            setOnClickListener { showControls(true) }
             addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ -> fit(r - l, b - t) }
         })
     }
@@ -89,6 +95,7 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
 
     override fun onDestroy() {
         super.onDestroy()
+        getSystemService(InputManager::class.java).unregisterInputDeviceListener(devices)
         worker.shutdown()
     }
 
@@ -180,9 +187,37 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
     /** With a controller in hand, the buttons on the screen only get in the way. */
     private fun useController(device: InputDevice?) {
         controller = device
-        if (controls.visibility != View.VISIBLE) return
+        showControls(false)
+    }
+
+    private fun hasController() =
+        InputDevice.getDeviceIds().any { id -> InputDevice.getDevice(id)?.let { isController(it.sources) } == true }
+
+    private fun showControls(wanted: Boolean) {
+        val show = wanted && packageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)
+        if (show == (controls.visibility == View.VISIBLE)) return
         controls.reset()
-        controls.visibility = View.GONE
+        controls.visibility = if (show) View.VISIBLE else View.GONE
+    }
+
+    /** They go as soon as a controller is there, and come back when the last one leaves. */
+    private val devices = object : InputManager.InputDeviceListener {
+        private var had = hasController()
+        override fun onInputDeviceAdded(id: Int) = check()
+        override fun onInputDeviceRemoved(id: Int) = check()
+        override fun onInputDeviceChanged(id: Int) = check()
+        private fun check() {
+            val has = hasController()
+            if (has == had) return
+            had = has
+            if (!has) {
+                held.clear()
+                hat = 0
+                controller = null
+                send()
+            }
+            showControls(!has)
+        }
     }
 
     @Suppress("DEPRECATION")  // what replaced it begins with Android 12

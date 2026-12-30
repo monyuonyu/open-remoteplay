@@ -15,8 +15,8 @@ import kotlin.math.min
 
 /** Buttons and sticks drawn over the picture, for playing without a controller. */
 @SuppressLint("ViewConstructor")
-class TouchControls(context: Context, private val onChange: (Pad) -> Unit) : View(context) {
-    private enum class Kind { BUTTON, L2, R2, LEFT_STICK, RIGHT_STICK, TOUCHPAD, DPAD }
+class TouchControls(context: Context, private val onHide: () -> Unit, private val onChange: (Pad) -> Unit) : View(context) {
+    private enum class Kind { BUTTON, L2, R2, LEFT_STICK, RIGHT_STICK, TOUCHPAD, DPAD, HIDE }
 
     /** Places are parts of the height, from the left edge or, when [fromRight], from the right one. */
     private class Control(val kind: Kind, val label: String, val button: Int, val x: Float, val y: Float,
@@ -45,7 +45,8 @@ class TouchControls(context: Context, private val onChange: (Pad) -> Unit) : Vie
         Control(Kind.TOUCHPAD, "タッチパッド（なぞる・2回たたいて押す）", 0, 0f, .11f, .30f, middle = true),
         Control(Kind.BUTTON, "CREATE", Pad.CREATE, -.44f, .11f, .06f, middle = true),
         Control(Kind.BUTTON, "OPTIONS", Pad.OPTIONS, .44f, .11f, .06f, middle = true),
-        Control(Kind.BUTTON, "PS", Pad.HOME, 0f, .93f, .05f, middle = true),
+        Control(Kind.BUTTON, "PS", Pad.HOME, -.07f, .93f, .05f, middle = true),
+        Control(Kind.HIDE, "隠す", 0, .07f, .93f, .05f, middle = true),
     )
     private val pad = Pad()
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -129,6 +130,7 @@ class TouchControls(context: Context, private val onChange: (Pad) -> Unit) : Vie
                     }
                     if (c.kind != Kind.TOUCHPAD || padPressed) performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                     move(c, e.getX(i), e.getY(i))
+                    if (c.kind == Kind.HIDE) return true.also { onHide() }
                 }
             }
             MotionEvent.ACTION_MOVE -> for (i in 0 until e.pointerCount)
@@ -173,6 +175,7 @@ class TouchControls(context: Context, private val onChange: (Pad) -> Unit) : Vie
                     pad.sticks[at + 1] = (y * 32767).toInt()
                 }
                 Kind.DPAD -> for ((dx, dy, b) in DIRECTIONS) if (x * dx + y * dy > .38f) pad.buttons = pad.buttons or b
+                Kind.HIDE -> Unit
                 Kind.TOUCHPAD -> {
                     pad.fingers[0] = Pad.finger((x * .85f + 1) / 2, (y * .85f / .3f + 1) / 2)
                     if (padPressed) pad.buttons = pad.buttons or Pad.TOUCHPAD
