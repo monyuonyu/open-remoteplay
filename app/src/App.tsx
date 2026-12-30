@@ -9,10 +9,10 @@ import {applyEvent, Button, restingPad, wantsToLeave} from './pad';
 // The console sends each picture at the rate it's asked for, so a higher rate
 // also brings pictures sooner.
 const qualities = [
-  {name: 'least', label: '最小', detail: '約 1 Mbps・60コマ。通信量を気にするとき', hevc: true, height: 720, fps: 60, bitrateKbps: 2000},
-  {name: 'light', label: '節約', detail: '8 Mbps まで・60コマ', hevc: true, height: 1080, fps: 60, bitrateKbps: 8000},
-  {name: 'normal', label: '標準', detail: '15 Mbps まで・60コマ', hevc: true, height: 1080, fps: 60, bitrateKbps: 15000},
-  {name: 'high', label: '高画質', detail: '30 Mbps まで・60コマ', hevc: true, height: 1080, fps: 60, bitrateKbps: 30000},
+  {name: 'least', label: '最小', detail: '約 1 Mbps。通信量を気にするとき', hevc: true, height: 720, fps: 60, bitrateKbps: 2000},
+  {name: 'light', label: '節約', detail: '8 Mbps まで', hevc: true, height: 1080, fps: 60, bitrateKbps: 8000},
+  {name: 'normal', label: '標準', detail: '15 Mbps まで', hevc: true, height: 1080, fps: 60, bitrateKbps: 15000},
+  {name: 'high', label: '高画質', detail: '30 Mbps まで', hevc: true, height: 1080, fps: 60, bitrateKbps: 30000},
 ];
 type Quality = (typeof qualities)[number];
 const qualityNamed = (name: string): Quality => qualities.find((q) => q.name === name) ?? qualities[2];

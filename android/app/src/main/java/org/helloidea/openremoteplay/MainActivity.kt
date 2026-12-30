@@ -27,10 +27,10 @@ val Context.saved: SharedPreferences get() = getSharedPreferences("console", Con
 class Quality(val kbps: Int, val name: String, val detail: String)
 
 val qualities = listOf(
-    Quality(2000, "最小", "遊べるぎりぎりまで、自動で減らし続けます・60コマ"),
-    Quality(8000, "節約", "8 Mbps まで・60コマ"),
-    Quality(15000, "標準", "15 Mbps まで・60コマ"),
-    Quality(30000, "高画質", "30 Mbps まで・60コマ。家の中向き"),
+    Quality(2000, "最小", "遊べるぎりぎりまで、自動で減らし続けます"),
+    Quality(8000, "節約", "8 Mbps まで"),
+    Quality(15000, "標準", "15 Mbps まで"),
+    Quality(30000, "高画質", "30 Mbps まで。家の中向き"),
 )
 
 class MainActivity : Activity() {
