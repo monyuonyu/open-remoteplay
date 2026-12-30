@@ -1,70 +1,131 @@
 # open-remoteplay
 
-An open source remote play client for the PS5, written from scratch. It
-started on **Fire TV sticks with Vega OS**, where Android apps don't run.
-[日本語](README.ja.md)
+Play your PS5 on another screen: a TV stick, a phone, a tablet or a computer.
+Open source, and written from scratch. [日本語](README.ja.md)
 
-> Early days: it plays games on one Fire TV Stick (Vega OS 2.1) in one home.
-> There's no packaged release yet.
+- **Smooth first.** Up to 1080p at 60 frames a second, decoded by the device's own hardware.
+  When the line gets narrow, the picture gets simpler before it stalls.
+- **Little data.** *Least* keeps finding the least data that still plays: about
+  0.5 GB an hour in one game we measured.
+- **Home or away.** On Android it looks for the PS5 at home, and calls it over the internet when
+  it isn't there. No VPN, and nothing to change on your router.
+- **Yours.** The keys to your console stay on your device. There's no server of ours, and nothing is
+  collected.
 
-- 1080p at 60 frames a second, HEVC or H.264, decoded by the TV's own hardware
-- About 5–19 ms from a picture's first packet to handing it to the display
-- About a tenth of the stick's processor
-- Keeps 60 frames a second with one packet in twelve lost
-- On Android, plays away from home without a VPN or changes to the router: signed in to PSN, it switches
-  over by itself when the console isn't at home (tried on a mobile network;
-  [how it works](docs/protocol/en.md#6-connecting-from-away))
-- Lowers the picture quality before a narrow line stalls: about 60 frames a second
-  even at 2 Mbit/s (measured in a calm scene)
-- Bluetooth controllers, sound, waking the console from rest mode (untested)
+It also runs on **Fire TV Sticks with Vega OS**, where Android apps don't: that's what it began for.
 
-Not there yet: rumble on the Fire TV, motion controls, HDR, PS4, and
-playing away from home on anything but Android. On the Fire TV,
-hold the touchpad button and move the right stick to swipe.
+## Get it
 
-| Platform | State |
-|---|---|
-| Fire TV (Vega OS) | plays |
-| Linux | streams, decoded by the graphics hardware (VAAPI); little tested |
-| Windows, macOS | builds; not run against a console yet |
-| Android, Fire OS 7 and later | runs on a Galaxy Note10+ (60 fps, about 11 ms) and a Galaxy S26 Ultra; not tried on others |
-| iOS | opens on the simulator; no signed build, not run on a device |
+Everything is on the [releases page](https://github.com/monyuonyu/open-remoteplay/releases).
+This is an early version. What has and hasn't been tried:
 
-## How it's built
+| For | File | Tried on real devices | From away |
+|---|---|---|---|
+| Android 8+, Fire OS 7+ | `…-android.apk` | Galaxy Note10+ and S26 Ultra; no Fire OS device yet | yes |
+| Fire TV with Vega OS | `…-firetv.vpkg` | Fire TV Stick, Vega OS 2.1 | not yet |
+| Linux | `…-linux-x64.tar.gz` | a little, on Ubuntu | not yet |
+| Windows 10+ | `…-windows-x64.zip` | **not with a PS5 yet** | not yet |
+| macOS 13+ (Apple silicon) | `…-macos-arm64.zip` | **not with a PS5 yet** | not yet |
+| iOS 16+ | `…-ios-unsigned.ipa` | **only on the simulator** | made, not tried |
 
-`core/` is a C++17 library that finds, registers with and streams from a
-console, and knows nothing of any platform. `native/` and `app/` are the Vega
-app around it. [How PS5 remote play works](docs/protocol/en.md) explains the
-protocol, with pictures. See also [docs/00-design.md](docs/00-design.md) (in Japanese).
+If you try one of these, [tell us how it went](https://github.com/monyuonyu/open-remoteplay/issues).
 
-    git clone --recurse-submodules https://github.com/monyuonyu/open-remoteplay
-    cmake -S core -B build/asan -G Ninja -DRP_SANITIZE=ON -DCMAKE_BUILD_TYPE=RelWithDebInfo
-    cmake --build build/asan && ctest --test-dir build/asan
-    build/asan/rp-find                 # finds the consoles at home
+<details><summary><b>Android</b></summary>
 
-Registering takes your PSN account ID and the number the console shows under
-Settings → System → Remote Play → Link Device:
+Open the APK on the device, and allow your browser or file manager to install apps when Android asks.
+</details>
 
-    tools/psn_account_id.py            # sign in on Sony's own page; only the ID is kept
-    echo 12345678 | tools/register.py CONSOLE_ADDRESS
-    tools/capture.py 10 video.h265 hevc 1080 60
+<details><summary><b>Fire TV with Vega OS</b></summary>
 
-To play on a computer (needs FFmpeg's libavcodec, and curl). The first time, it
-finds the console and registers with it, asking on the terminal:
+It isn't in Amazon's store, so it goes in from a computer, using Amazon's tools and a free
+[Amazon developer account](https://developer.amazon.com):
 
-    cmake -S desktop -B build/desktop -G Ninja && cmake --build build/desktop
-    build/desktop/open-remoteplay      # Esc leaves, F11 leaves full screen
+1. On the computer, install the [Vega SDK](https://developer.amazon.com/docs/vega/latest/install-vega-sdk.html).
+2. On the Fire TV: Settings → My Fire TV → About, and press the select button seven times on the device's name. Go back,
+   and choose Developer options → Developer Mode. It shows a code.
+3. On the computer: `vega devmode login`, then `vega devmode enable-device --code THE_CODE`. The Fire TV restarts.
+4. On the Fire TV: Developer options → Connection Mode → TCP/IP, port 5555. It restarts again. Its address is under About → Network.
+5. On the computer:
 
-For the Fire TV, with the [Vega SDK](https://developer.amazon.com/docs/vega/latest/install-vega-sdk.html)
-installed and the stick in developer mode over TCP/IP:
+       vega exec vda connect TV_ADDRESS:5555
+       vega device install-app -d TV_ADDRESS:5555 --packagePath open-remoteplay-…-firetv.vpkg
 
-    (cd native && npm install) && (cd app && npm install)
-    TV=TV_ADDRESS:5555 tools/tv.sh build
-    TV=TV_ADDRESS:5555 tools/setup_tv.py    # hands your registration to the app
+6. Set Connection Mode back to USB, so that nobody else on your network can install things.
 
-The keys stay in `~/.config/open-remoteplay` on your computer and in the app's
-own folder on the TV. Anyone who has them can use your console, so never share
-a package made while `setup_tv.py` runs.
+It asks for your **PSN account number**, since there's no browser to sign in with. open-remoteplay on an Android phone
+shows it once set up, or run [tools/psn_account_id.py](tools/psn_account_id.py) on a computer.
+</details>
+
+<details><summary><b>Windows</b></summary>
+
+Unpack the zip and open `open-remoteplay.exe`. The program isn't signed, so Windows may ask first:
+More info → Run anyway. Allow it on private networks when the firewall asks.
+</details>
+
+<details><summary><b>macOS</b></summary>
+
+Needs FFmpeg: `brew install ffmpeg`. The program isn't signed by Apple, so macOS refuses it the first time:
+System Settings → Privacy & Security → Open Anyway. Allow it to find devices on your local network.
+</details>
+
+<details><summary><b>Linux</b></summary>
+
+Needs FFmpeg's libraries (`libavcodec`, `libavutil`), curl, and for hardware decoding a VAAPI driver. Unpack and run
+`./open-remoteplay`. It's made on Ubuntu 24.04; where the version of FFmpeg differs, [build it yourself](docs/building.md).
+</details>
+
+<details><summary><b>iOS</b></summary>
+
+The file isn't signed: sign it with your own Apple account, with a tool such as Sideloadly or AltStore, or
+[build it](docs/building.md) with Xcode. With a free account it has to be renewed every week.
+</details>
+
+## Play
+
+1. **On the PS5**: Settings → System → Remote Play → turn on *Enable Remote Play*. To wake it from
+   rest mode, also Settings → System → Power Saving → Features Available in Rest Mode → *Stay Connected
+   to the Internet* and *Enable Turning On PS5 from Network*.
+2. **In the app**: *Set up a PS5*. Sign in to PSN on Sony's own page, choose your PS5, and enter the
+   8-digit number that the PS5 shows under Settings → System → Remote Play → *Link Device*. Do this at home,
+   once.
+3. **Play.** A controller connected by Bluetooth works best; phones have one on the screen as well.
+
+| Quality | Picture | Up to |
+|---|---|---|
+| Least | 720p, 60 fps | finds it by itself, about 1–2 Mbps |
+| Saver | 1080p, 60 fps | 8 Mbps |
+| Standard | 1080p, 60 fps | 15 Mbps |
+| High | 1080p, 60 fps | 30 Mbps |
+
+**L1 + R1 + OPTIONS** on the controller ends the game on the Fire TV, Android and iOS. On a computer it opens the
+panel, F1 does too, and Esc stops.
+
+## When something doesn't work
+
+- **No PS5 found.** Both have to be on the same network, and not on a guest network. Turn on the PS5: resting
+  too deeply, it doesn't answer.
+- **It says the console is in use.** Another device is connected, or a connection broke off. Wait three minutes.
+  If it stays that way, restart the PS5.
+- **It jerks.** Use 5 GHz Wi-Fi instead of 2.4 GHz, on the player's side too: here, that took lost data from
+  about 2 % to none. Best of all is a cable to the PS5.
+- **It doesn't connect from away.** Some networks don't let two devices reach each other directly. Try another one,
+  or use a VPN to your home.
+- **The number isn't accepted.** It changes each time that page is opened. The account that's signed in here
+  has to be on that PS5.
+
+Not there yet: rumble and touch on the Fire TV, motion controls, HDR, 4K and PS4.
+
+## Privacy
+
+Signing in happens on Sony's page: the app never sees your password. What it keeps, on the device
+only, is your account's number, the keys to your console and, for playing from away, a key to call it.
+Anyone who has those can use your console. Logs don't hold them.
+
+## More
+
+- [Building it](docs/building.md) · [Contributing](CONTRIBUTING.md) · [What it's made with](THIRD-PARTY.md)
+- [How PS5 remote play works](docs/protocol/en.md): the protocol, with pictures
+- [Design](docs/00-design.md) (Japanese)
 
 ## Thanks
 
@@ -75,8 +136,6 @@ implementation made by reading theirs: the tables of constants in
 `core/src/ps5_tables.h` are taken from chiaki-ng, and its code made the values
 the tests compare against. How to reach Vega's decoder was learned from
 [moonlight-vegaos](https://github.com/Daniele-Villani/moonlight-vegaos).
-It also uses [Mbed TLS](https://github.com/Mbed-TLS/mbedtls) and
-[Opus](https://opus-codec.org).
 
 Most of the code was written by an AI, Claude, directed and tested by a human.
 
