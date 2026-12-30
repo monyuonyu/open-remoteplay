@@ -606,6 +606,7 @@ open class PlayActivity : Activity(), SurfaceHolder.Callback {
             return true
         }
         if (panel.grabbed) panel.stay()
+        if (steps.failed && currentFocus === picture) steps.takeFocus()
         if (panel.grabbed || steps.failed) return choose(event) || super.dispatchKeyEvent(event)
         if (button == null || !byController) {
             if (!byController && event.keyCode in OPENS_PANEL && playing) {

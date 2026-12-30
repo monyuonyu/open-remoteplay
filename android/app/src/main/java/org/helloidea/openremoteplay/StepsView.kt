@@ -246,6 +246,12 @@ class StepsView(context: Context, private val onAgain: () -> Unit, private val o
         again.requestFocus()
     }
 
+    /** For a controller that's picked up after all: the picture has had the focus until then. */
+    fun takeFocus() {
+        again.isFocusableInTouchMode = true
+        again.requestFocus()
+    }
+
     fun finish() {
         marks.forEach { it.state = State.DONE }
         quiet = false
