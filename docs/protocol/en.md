@@ -208,6 +208,20 @@ before any are. The console only lowers the quality, and the same line kept abou
 🔬 **Below about 2 Mbps the console leaves out whole pictures**, at lower resolutions too. What saved the most
 data was asking for half as many pictures.
 
+🔬 **Smaller packets take less data.** At 720p and 30 fps with a limit of 2 Mbps, the pictures themselves were
+only 55% of what came. The console adds at least one spare packet to every picture, as large as the others, so
+smaller packets make for smaller spare ones. The limit seems to include those, so it could go down as well.
+
+| Packet size, limit | Pictures | Spare | Sound | Headers | Pictures a second |
+|---|---|---|---|---|---|
+| 1280 bytes, 2 Mbps | 596 | 241 | 167 | 80 | 30 |
+| 1280 bytes, 1.5 Mbps | 424 | 184 | 170 | 71 | about 20 |
+| **400 bytes, 1.7 Mbps** | 607 | 77 | 183 | 150 | **30** |
+| 400 bytes, 1.3 Mbps | 401 | – | 170 | – | 2 |
+
+(In kbit/s, in a calm scene, over 8 to 24 seconds; the shorter ones read a little low, for the silence at the
+start.) The console refused packets of 300 bytes. Asking for other sound or for 15 fps changed nothing.
+
 ## Further reading
 
 - All of the above, as code: [core/](../../core)

@@ -1,4 +1,4 @@
-// open-remoteplay [setup] [--address A] [--h264] [--720] [--kbps N] [--window]
+// open-remoteplay [setup] [--address A] [--h264] [--720] [--least] [--kbps N] [--window]
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 extern "C" {
@@ -129,7 +129,7 @@ int main(int argc, char** argv) {
         else if (a == "--window") full = false;
         else if (a == "setup") setup = true;
         else if (a == "--address" && i + 1 < argc) address = argv[++i];
-        else return SDL_Log("使い方: open-remoteplay [setup] [--address A] [--h264] [--720] [--kbps N] [--window]"), 2;
+        else return SDL_Log("使い方: open-remoteplay [setup] [--address A] [--h264] [--720] [--least] [--kbps N] [--window]"), 2;
     }
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD)) return fail(SDL_GetError());
     const struct Quit { ~Quit() { SDL_Quit(); } } quit;
