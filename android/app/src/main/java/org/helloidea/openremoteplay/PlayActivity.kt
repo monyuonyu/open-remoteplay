@@ -329,7 +329,7 @@ open class PlayActivity : Activity(), SurfaceHolder.Callback {
     /** What was enough goes on to the next time. Now and then a scene wants more than the console gives by itself. */
     private fun learn(line: IntArray) {
         val chosen = saved.getInt("kbps", 15000)
-        if (chosen == qualities.last().kbps && line[5] != 0 && line[5] != saved.getInt("reach", chosen)) {
+        if (chosen == qualities.last().kbps && line[5] != 0 && line[5] != saved.getInt("reach", MOST)) {
             saved.edit().putInt("reach", line[5]).apply()
             Log.i("RemotePlay", "next time from ${line[5]} kbit/s")
         }
@@ -352,7 +352,7 @@ open class PlayActivity : Activity(), SurfaceHolder.Callback {
         val wanted = when {
             chosen != qualities.last().kbps -> chosen
             far != null -> 30000  // the internet isn't for bursts like that
-            else -> saved.getInt("reach", chosen)
+            else -> saved.getInt("reach", MOST)  // the most at first, then what the line has taken
         }
         return if (getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered) min(wanted, 8000) else wanted
     }
@@ -678,6 +678,7 @@ open class PlayActivity : Activity(), SurfaceHolder.Callback {
 
         private const val L2 = -1
         private const val R2 = -2
+        private const val MOST = 240000  // as in core/src/reach.h
         private const val LEAVE = Pad.L1 or Pad.R1 or Pad.OPTIONS
         private const val PANEL = Pad.L1 or Pad.R1 or Pad.CREATE
         /** On a remote control, which has nothing to do in a game. */
