@@ -9,6 +9,7 @@
 #include <iostream>
 #include <thread>
 
+#include "rp/language.h"
 #include "rp/session.h"
 #include "text.h"
 
@@ -89,6 +90,7 @@ struct OpenedPaths : PathOpener {
 };
 
 int main(int argc, char** argv) {
+    rp::setLanguage(rp::Language::Japanese);  // a tool of our own
     std::string registKey, sessionKey;
     if (argc < 4 || !std::getline(std::cin, registKey)) return 2;
     Credentials c;

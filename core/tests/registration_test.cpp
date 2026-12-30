@@ -7,6 +7,7 @@
 #include "../src/net.h"
 #include "../src/text.h"
 #include "check.h"
+#include "rp/language.h"
 #include "rp/registration.h"
 
 using namespace rp;
@@ -103,6 +104,12 @@ static RegisterResult against(Act act, const char* pin) {
 }
 
 int main() {
+    {
+        CHECK(std::string(describe(RegisterError::BadPin)) == "Enter the number as eight digits");
+        setLanguage(Language::Japanese);
+        CHECK(std::string(describe(RegisterError::BadPin)) == "番号は8桁の数字で入れてください");
+        setLanguage(Language::English);
+    }
     {
         // From far away, compared with chiaki-ng as well
         Block nonce, theirs, ours, ours2;

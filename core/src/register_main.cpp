@@ -3,10 +3,12 @@
 // the console from standard input, so they never show in the process list.
 #include <cstdio>
 #include <iostream>
+#include "rp/language.h"
 #include "rp/registration.h"
 #include "text.h"
 
 int main(int argc, char** argv) {
+    rp::setLanguage(rp::Language::Japanese);  // a tool of our own
     std::string account, pin;
     if (argc != 2 || !std::getline(std::cin, account) || !std::getline(std::cin, pin)) return 2;
     const auto bytes = rp::text::parseHex(account);

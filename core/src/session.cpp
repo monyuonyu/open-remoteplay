@@ -18,6 +18,7 @@
 #include "crypto.h"
 #include "line_watch.h"
 #include "takion.h"
+#include "rp/language.h"
 #include "text.h"
 #include "thrift.h"
 
@@ -101,14 +102,17 @@ bool isKeyframe(const Bytes& data, Codec codec) {
 
 const char* describe(Ending e) {
     switch (e) {
-        case Ending::Stopped: return "終了しました";
-        case Ending::Unreachable: return "PS5 につながりません";
-        case Ending::Refused: return "PS5 に断られました。登録し直してください";
-        case Ending::InUse: return "別の機器がリモートプレイ中です";
-        case Ending::NeedsPin: return "PS5 のユーザーにパスコードが設定されています";
-        case Ending::Failed: return "PS5 との接続を始められませんでした";
-        case Ending::ConsoleEnded: return "PS5 が接続を終えました";
-        case Ending::Lost: return "PS5 との通信が切れました";
+        case Ending::Stopped: return say("Ended", "終了しました");
+        case Ending::Unreachable: return say("Can't connect to the PS5", "PS5 につながりません");
+        case Ending::Refused: return say("The PS5 refused. Set it up again",
+                                          "PS5 に断られました。登録し直してください");
+        case Ending::InUse: return say("Another device is using Remote Play", "別の機器がリモートプレイ中です");
+        case Ending::NeedsPin: return say("The user on the PS5 has a passcode",
+                                          "PS5 のユーザーにパスコードが設定されています");
+        case Ending::Failed: return say("The connection to the PS5 couldn't be started",
+                                          "PS5 との接続を始められませんでした");
+        case Ending::ConsoleEnded: return say("The PS5 ended the connection", "PS5 が接続を終えました");
+        case Ending::Lost: return say("The connection to the PS5 was lost", "PS5 との通信が切れました");
     }
     return "";
 }
@@ -197,7 +201,7 @@ private:
             readControl();
         };
         link_.onOdd = [this](const uint8_t* p, size_t n) {
-            log("制御の道に分からない荷物: " + std::to_string(n) + " バイト " + text::toHex(std::string(p, p + std::min<size_t>(n, 12))));
+            log("unknown packet on the control path: " + std::to_string(n) + " bytes " + text::toHex(std::string(p, p + std::min<size_t>(n, 12))));
         };
         std::random_device random;
         link_.open(random(), static_cast<uint16_t>(0x1ff + random() % 0x5e00), Clock::now());
@@ -277,7 +281,7 @@ private:
         auto c = parseCredentials({reinterpret_cast<const char*>(plain.data()), plain.size()});
         if (!c) return end(Ending::Failed, "registering: unreadable answer of " + std::to_string(body.size()) + " bytes");
         credentials_ = std::move(*c);
-        log("この道の上で登録できました");
+        log("registered over the path");
         finishRequest();
         return !ended_;
     }
@@ -331,7 +335,7 @@ private:
             if (key == "RP-Server-Type") receivedCount_ = 1;  // it's the first encrypted thing
         });
         controlIn_.assign(rest.begin(), rest.end());
-        log("制御の接続ができました");
+        log("control connection is up");
         // The console offers the second path right away, and its session ID may
         // only come once that's open.
         readControl();
@@ -340,7 +344,7 @@ private:
         pump(Clock::now() + seconds(10), [&] { return !sessionId_.empty(); });
         if (ended_) return false;
         if (sessionId_.empty()) {
-            log("セッション番号が来ないので、こちらで決めます");
+            log("no session ID came; making one up");
             sessionId_ = "0123456789" + text::toHex(std::string(random.begin(), random.end()));
             announceController();
         }
@@ -481,7 +485,7 @@ private:
                    .bytes(6, signature.data(), signature.size())));
         if (!pump(Clock::now() + seconds(5), [&] { return secured_ && !profiles_.empty(); }))
             return end(Ending::Failed, secured_ ? "no stream info" : "no answer to our key");
-        log("映像の接続ができました");
+        log("stream is up");
         listener_.onConnected();
         return true;
     }

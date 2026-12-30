@@ -6,6 +6,7 @@
 
 #include "crypto.h"
 #include "net.h"
+#include "rp/language.h"
 #include "text.h"
 
 namespace rp {
@@ -46,12 +47,15 @@ bool isListening(const sockaddr_in& to, Clock::time_point deadline) {
 
 const char* describe(RegisterError error) {
     switch (error) {
-        case RegisterError::None: return "登録できました";
-        case RegisterError::BadPin: return "番号は8桁の数字で入れてください";
-        case RegisterError::NoAnswer: return "PS5 が登録を待っていません。「機器をリンク」の画面を開いてください";
-        case RegisterError::ConnectionLost: return "PS5 との通信が途中で切れました";
-        case RegisterError::Refused: return "PS5 に断られました。番号とアカウントを確かめてください";
-        case RegisterError::BadReply: return "PS5 の返事を読めませんでした";
+        case RegisterError::None: return say("Set up", "登録できました");
+        case RegisterError::BadPin: return say("Enter the number as eight digits", "番号は8桁の数字で入れてください");
+        case RegisterError::NoAnswer: return say("The PS5 isn't waiting for a device. Open its Link Device screen",
+                                          "PS5 が登録を待っていません。「機器をリンク」の画面を開いてください");
+        case RegisterError::ConnectionLost: return say("The connection to the PS5 was cut off",
+                                          "PS5 との通信が途中で切れました");
+        case RegisterError::Refused: return say("The PS5 refused. Check the number and the account",
+                                          "PS5 に断られました。番号とアカウントを確かめてください");
+        case RegisterError::BadReply: return say("The PS5's answer couldn't be read", "PS5 の返事を読めませんでした");
     }
     return "";
 }

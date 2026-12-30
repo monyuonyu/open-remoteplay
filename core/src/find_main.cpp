@@ -1,7 +1,9 @@
 #include <cstdio>
+#include "rp/language.h"
 #include "rp/discovery.h"
 
 int main(int argc, char** argv) {
+    rp::setLanguage(rp::Language::Japanese);  // a tool of our own
     rp::SearchOptions options;
     options.targets.assign(argv + 1, argv + argc);
     const auto consoles = rp::search(options);
