@@ -263,8 +263,8 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
         if (far != null) return true
         val manager = getSystemService(ConnectivityManager::class.java)
         val now = manager.getNetworkCapabilities(manager.activeNetwork) ?: return false
-        return now.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ||
-            !now.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && !now.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+        // An ad blocker is a VPN as well, so that alone says nothing.
+        return !now.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && !now.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
     }
 
     /** The console has come down to less than half of what it was allowed. */
