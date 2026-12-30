@@ -1,11 +1,12 @@
 package org.helloidea.openremoteplay
 
+import android.content.Context
 import android.media.MediaCodecInfo
 import android.media.MediaCodecList
 import android.os.Build
 import android.view.Surface
 
-/** The C++ side: src/main/cpp/jni.cpp. All but [setPad] can take seconds. */
+/** The C++ side: src/main/cpp/jni.cpp. [setPad], [line], [limit] and [letGo] are quick; the others can take seconds. */
 object Native {
     init { System.loadLibrary("remoteplay") }
 
@@ -16,6 +17,9 @@ object Native {
     const val RUMBLE = 3
     const val CONNECTED = 4  // all but the picture
 
+    /** What the messages from there are in. */
+    external fun speak(japanese: Boolean)
+    /** The PS5s that answer. */
     external fun search(address: String, ms: Int): Array<String>
     external fun wake(address: String, key: String)
     external fun register(address: String, account: ByteArray, pin: String): String
@@ -36,9 +40,14 @@ object Native {
     external fun settle(socket: Long, name: ByteArray, id: Int, peer: ByteArray, peerId: Int, path: String, ms: Int): Boolean
     external fun line(player: Long): IntArray
     external fun limit(player: Long, kbps: Int)  // only downwards
+    /** Takes the picture off its surface, which is about to go. Quick, unlike [stop], which still has to come. */
+    external fun letGo(player: Long)
     external fun stop(player: Long)
     external fun setPad(player: Long, buttons: Int, l2: Int, r2: Int, sticks: IntArray, fingers: IntArray)
 }
+
+/** The messages from C++ in the language that this app's own are in. */
+fun Context.speak() = Native.speak(getString(R.string.language) == "ja")
 
 /** The device's own HEVC decoder. Asked for just any, Android can pick one that runs on the processor. */
 fun hardwareDecoder(): String {
