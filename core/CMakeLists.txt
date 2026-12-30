@@ -24,7 +24,7 @@ endif()
 find_package(Threads REQUIRED)
 add_library(rpcore src/cipher.cpp src/crypto.cpp src/discovery.cpp src/erasure.cpp src/pad_sender.cpp src/reference.cpp src/registration.cpp
   src/session.cpp
-  src/control_link.cpp src/line_watch.cpp src/stream_cipher.cpp src/takion.cpp src/video_assembler.cpp)
+  src/control_link.cpp src/line_watch.cpp src/path_finder.cpp src/stream_cipher.cpp src/takion.cpp src/video_assembler.cpp)
 target_link_libraries(rpcore PRIVATE mbedcrypto PUBLIC Threads::Threads)
 if(WIN32)
   target_link_libraries(rpcore PUBLIC ws2_32 PRIVATE bcrypt iphlpapi)

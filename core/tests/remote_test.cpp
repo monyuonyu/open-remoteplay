@@ -5,6 +5,7 @@
 #include <random>
 
 #include "../src/control_link.h"
+#include "../src/path_finder.h"
 #include "check.h"
 
 using namespace rp;
@@ -149,7 +150,90 @@ static void silenceAndRubbish() {
     }
 }
 
+// A router that lets in only what comes from where something was sent before.
+// A strict one also shows another port to everyone it talks to.
+struct Router {
+    uint32_t outside;
+    bool strict;
+    std::vector<std::pair<Endpoint, uint16_t>> holes;  // to whom, through which port
+    Endpoint out(const Endpoint& to) {
+        for (const auto& [who, port] : holes)
+            if (who == to) return {outside, port};
+        holes.push_back({to, static_cast<uint16_t>(strict ? 5000 + holes.size() : 5000)});
+        return {outside, holes.back().second};
+    }
+    bool in(const Endpoint& from, uint16_t port) const {
+        return std::any_of(holes.begin(), holes.end(),
+                           [&](const auto& h) { return h.first == from && h.second == port; });
+    }
+};
+
+static bool meet(bool strictA, bool strictB, unsigned loss, unsigned seed) {
+    std::mt19937 random(seed);
+    Router ra{0x01010101, strictA, {}}, rb{0x02020202, strictB, {}};
+    PathFinder a, b;
+    PathFinder::Side sa{{1, 2, 3}, 77}, sb{{9, 8, 7}, 88};
+    struct Packet { Endpoint from, to; Bytes data; };
+    std::vector<Packet> wire;
+    a.send = [&](const Endpoint& to, const uint8_t* p, size_t n) { wire.push_back({ra.out(to), to, {p, p + n}}); };
+    b.send = [&](const Endpoint& to, const uint8_t* p, size_t n) { wire.push_back({rb.out(to), to, {p, p + n}}); };
+    Clock::time_point t{};
+    // Each also hears of an address at the other's home, where nobody is.
+    a.start(sa, sb, {{0xc0a80002, 9303}, {rb.outside, 5000}}, {1, 1, 1, 1, 1}, t);
+    b.start(sb, sa, {{0xc0a80003, 9303}, {ra.outside, 5000}}, {2, 2, 2, 2, 2}, t);
+    for (int i = 0; i < 260 && !(a.open() && b.open()); ++i) {
+        const auto now = std::move(wire);
+        wire.clear();
+        for (const auto& p : now) {
+            if (random() % 100 < loss) continue;
+            if (p.to.address == ra.outside && ra.in(p.from, p.to.port)) a.receive(p.from, p.data.data(), p.data.size());
+            if (p.to.address == rb.outside && rb.in(p.from, p.to.port)) b.receive(p.from, p.data.data(), p.data.size());
+        }
+        a.tick(t += milliseconds(50));
+        b.tick(t);
+    }
+    if (a.open()) CHECK(a.path()->address == rb.outside);
+    if (!a.path()) CHECK(a.failed());
+    return a.open() && b.open();
+}
+
+static void paths() {
+    CHECK(meet(false, false, 0, 1));
+    for (unsigned seed = 1; seed <= 100; ++seed) CHECK(meet(false, false, 30, seed));
+    CHECK(!meet(true, true, 0, 1));  // two strict routers: no way through
+
+    // An answer to somebody else's knock, or by somebody else, isn't a path
+    PathFinder f;
+    std::vector<Bytes> sent;
+    f.send = [&](const Endpoint&, const uint8_t* p, size_t n) { sent.emplace_back(p, p + n); };
+    f.start({{1}, 1}, {{2}, 2}, {{5, 5}}, {1, 2, 3, 4, 5}, {});
+    CHECK(sent.size() == 1 && sent[0].size() == 88);
+    auto answer = sent[0];
+    answer[0] = 7;
+    CHECK(f.receive({5, 5}, answer.data(), answer.size()) && !f.path());  // our own name first: an echo
+    std::swap_ranges(answer.begin() + 4, answer.begin() + 24, answer.begin() + 36);
+    answer[75] ^= 1;
+    CHECK(f.receive({5, 5}, answer.data(), answer.size()) && !f.path());
+    answer[75] ^= 1;
+    CHECK(f.receive({5, 5}, answer.data(), answer.size()) && f.path() && !f.open());
+    CHECK(!f.receive({5, 5}, answer.data(), 87));
+
+    // The example of RFC 5769, and answers cut short
+    const std::array<uint8_t, 12> id = {0xb7, 0xe7, 0xa7, 0x01, 0xbc, 0x34, 0xd6, 0x86, 0xfa, 0x87, 0xdf, 0xae};
+    Bytes stun = {1, 1, 0, 0x0c, 0x21, 0x12, 0xa4, 0x42};
+    stun.insert(stun.end(), id.begin(), id.end());
+    stun.insert(stun.end(), {0, 0x20, 0, 8, 0, 1, 0xa1, 0x47, 0xe1, 0x12, 0xa6, 0x43});
+    const auto seen = stunAnswer(stun.data(), stun.size(), id);
+    CHECK(seen && *seen == (Endpoint{0xc0000201, 32853}));
+    for (size_t n = 0; n < stun.size(); ++n) {
+        const Bytes cut(stun.begin(), stun.begin() + static_cast<ptrdiff_t>(n));
+        CHECK(!stunAnswer(cut.data(), cut.size(), id));
+    }
+    CHECK(stunRequest(id).size() == 20);
+}
+
 int main() {
+    paths();
     overLine(0, 1);
     for (unsigned seed = 1; seed <= 200; ++seed) overLine(20, seed);
     silenceAndRubbish();
