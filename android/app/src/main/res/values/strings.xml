@@ -74,8 +74,8 @@
     <string name="step_not_home">Not at home</string>
     <string name="step_sign_in">Sign in to PSN</string>
     <string name="step_call">Call the PS5</string>
-    <string name="step_control_path">Open the way for the controls</string>
-    <string name="step_stream_path">Open the way for the picture</string>
+    <string name="step_control_path">Open a way for controls</string>
+    <string name="step_stream_path">Open a way for the picture</string>
     <string name="mark_waiting">To come</string>
     <string name="mark_now">Going on</string>
     <string name="mark_done">Done</string>

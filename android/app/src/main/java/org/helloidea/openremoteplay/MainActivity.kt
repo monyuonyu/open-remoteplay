@@ -237,7 +237,11 @@ open class MainActivity : Activity() {
         v.setText(typed)
         v.maxLines = 1
         v.imeOptions = EditorInfo.IME_ACTION_DONE
-        v.setOnEditorActionListener { _, action, _ -> (action == EditorInfo.IME_ACTION_DONE).also { if (it) done() } }
+        v.setOnEditorActionListener { _, action, key ->
+            val enter = key?.action == KeyEvent.ACTION_DOWN && key.repeatCount == 0  // on a real keyboard
+            if (action == EditorInfo.IME_ACTION_DONE || enter) done()
+            true
+        }
         v.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
@@ -303,6 +307,7 @@ open class MainActivity : Activity() {
         to.addView(Look.text(this, getString(R.string.quality), 15f, Look.soft))
         val track = LinearLayout(this).apply {
             background = Look.track(this@MainActivity)
+            isBaselineAligned = false  // a word that had to shrink would pull its button down
             setPadding(dp(3), dp(3), dp(3), dp(3))
             clipChildren = false
         }
@@ -394,8 +399,12 @@ open class MainActivity : Activity() {
         }
         to.field(getString(R.string.sign_in_field), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI, go)
         if (thenRegister && !hasTouch()) to.note(getString(R.string.sign_in_number), 13f, 8)
-        to.quiet(getString(R.string.go_on), 8, action = go)
-        to.quiet(getString(R.string.cancel), 0, Look.soft) { go(At.HOME) }
+        // Side by side: with one more line this wouldn't fit on a TV.
+        val row = LinearLayout(this).apply { clipChildren = false }
+        row.addView(Look.button(this, getString(R.string.cancel), 14f, Look.quiet(this)) { go(At.HOME) }.apply { setTextColor(Look.soft) },
+            LinearLayout.LayoutParams(0, dp(44), 1f))
+        row.addView(Look.button(this, getString(R.string.go_on), 14f, Look.quiet(this), action = go), LinearLayout.LayoutParams(0, dp(44), 1f))
+        to.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         open.requestFocus()
     }
 

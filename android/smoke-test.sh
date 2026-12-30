@@ -51,6 +51,9 @@ panel_opens() {
     sleep 1
     panel_open || fail "the panel doesn't open"
 }
+# Answers the search as a PS5 that's on, and nothing else: enough to be found, and to be refused.
+python3 android/fake-console.py & console=$!
+trap 'kill $console' EXIT
 home() { adb shell am force-stop $app; adb shell am start -W -n $app/.MainActivity > /dev/null; }
 stage() { home; adb shell am start -W -n $app/.Stage --es scene "$1" > /dev/null; }
 configure() { adb shell "run-as $app sh -c 'mkdir -p shared_prefs && cat > shared_prefs/console.xml'"; }
@@ -76,6 +79,26 @@ try_language() {
     if [ "$kind" = phone ]; then press 'Set up a PS5|PS5 を登録する'; else key DPAD_CENTER; fi
     await 'No PS5 found|PS5 が見つかりません'
     screen 3-none-found
+
+    # One that's there but doesn't wait for a device, and then one that doesn't let us in.
+    echo '<map><string name="account">Fc1bBwAAAPA=</string></map>' | configure
+    touch console-on
+    home
+    await 'Set up a PS5|PS5 を登録する'
+    if [ "$kind" = phone ]; then press 'Set up a PS5|PS5 を登録する'; else key DPAD_CENTER; fi
+    await 'The 8-digit number on your PS5|PS5 に出ている8桁の番号'
+    screen 3-pin
+    adb shell input text 12345678; key ENTER
+    await 'isn.t waiting for a device|登録を待っていません' 20
+    screen 3-refused
+    echo "<map>${registered/000000000000/0A0B0C0D0E0F}</map>" | configure
+    home
+    await '"On"|起動中'
+    screen 4-home-on
+    if [ "$kind" = phone ]; then press 'Play|遊ぶ'; else key DPAD_CENTER; fi
+    await 'Can.t connect to the PS5|PS5 につながりません' 30
+    screen 7-refused
+    rm console-on
 
     echo "<map>$registered</map>" | configure
     home
@@ -160,7 +183,7 @@ if adb shell pm list packages | grep -q com.android.chrome; then
     adb shell cmd locale set-app-locales $app --user 0 --locales en
     mkdir -p page; echo '<title>redirect</title>redirect' > page/index.html
     python3 -m http.server 8000 -d page > /dev/null 2>&1 & server=$!
-    trap 'kill $server' EXIT
+    trap 'kill $server $console' EXIT
     adb shell 'echo "chrome --disable-fre --no-first-run --no-default-browser-check" > /data/local/tmp/chrome-command-line'
     adb shell am set-debug-app --persistent com.android.chrome
     echo '<map></map>' | configure
@@ -184,7 +207,10 @@ stage lost; await 'Connecting again|つなぎ直しています'
 
 adb logcat -d > log.txt
 trap - ERR
-if grep -E "FATAL EXCEPTION|Fatal signal|UnsatisfiedLinkError|ANR in $app" -A20 log.txt; then exit 1; fi
+# Only what's ours: a TV's own services fall over by themselves.
+if grep -E "FATAL EXCEPTION" -A2 log.txt | grep "Process: $app" || grep -E ">>> $app <<<|ANR in $app" -A20 log.txt; then
+    grep -E "AndroidRuntime|DEBUG" log.txt | tail -60; exit 1
+fi
 # Neither the keys nor the account may be in the log.
 if grep -iE "1a2b3c4d|0001020304050607|Fc1bBwAAAPA|$number" log.txt; then echo "a key is in the log"; exit 1; fi
 adb shell pidof $app

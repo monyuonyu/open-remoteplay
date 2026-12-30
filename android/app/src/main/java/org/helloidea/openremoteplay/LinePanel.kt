@@ -47,6 +47,7 @@ class LinePanel(context: Context, alwaysOn: Boolean, private val onQuality: (Qua
         addView(top, LayoutParams(-1, -2))
         val track = LinearLayout(context).apply {
             background = Look.track(context)
+            isBaselineAligned = false
             val gap = context.dp(3)
             setPadding(gap, gap, gap, gap)
         }
