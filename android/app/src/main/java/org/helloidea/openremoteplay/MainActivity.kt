@@ -38,6 +38,12 @@ class MainActivity : Activity() {
         })
     }
 
+    // Coming back from a game, with what there is to say about it.
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+    }
+
     override fun onResume() {
         super.onResume()
         showHome(intent.getStringExtra("message") ?: "")

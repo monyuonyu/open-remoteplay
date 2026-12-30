@@ -15,10 +15,21 @@ X
 adb shell am force-stop $app
 adb shell am start -W -n $app/.MainActivity
 screen registered 3
-adb shell input keyevent KEYCODE_DPAD_CENTER || true
-adb shell run-as $app am start -n $app/.PlayActivity || true
-screen playing 2
-screen not-found 8
+# The first press only leaves touch mode.
+for i in 1 2 3; do
+    adb shell input keyevent KEYCODE_ENTER
+    sleep 1
+    if adb shell dumpsys activity activities | grep -q 'ResumedActivity.*PlayActivity'; then opened=yes; break; fi
+done
+screen playing 0
+[ "${opened:-}" = yes ] || { echo "the game screen didn't open"; exit 1; }
+# With no console there it has to give up, and say why.
+for i in $(seq 1 20); do
+    sleep 1
+    adb exec-out uiautomator dump /dev/tty 2>/dev/null | grep -q 'PS5 が見つかりません' && { told=yes; break; }
+done
+screen not-found 0
+[ "${told:-}" = yes ] || { echo "it didn't say that the console is missing"; exit 1; }
 adb logcat -d > log.txt
 if grep -E "FATAL EXCEPTION|Fatal signal|UnsatisfiedLinkError" -A20 log.txt; then exit 1; fi
 adb shell pidof $app
