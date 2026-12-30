@@ -103,7 +103,7 @@ class TouchControls(context: Context, private val onHide: () -> Unit, private va
                 else -> canvas.drawCircle(c.cx, c.cy, c.r, fill)
             }
             if (c.label.isEmpty()) continue
-            text.textSize = when { c.kind == Kind.TOUCHPAD -> c.r * .085f; c.label.length > 2 -> c.r * .42f; else -> c.r * .8f }
+            text.textSize = when { c.kind == Kind.TOUCHPAD -> c.r * .085f; c.label.length > 4 -> c.r * .42f; c.label.length > 2 -> c.r * .7f; else -> c.r * .8f }
             canvas.drawText(c.label, c.cx, c.cy - (text.ascent() + text.descent()) / 2, text)
         }
     }
