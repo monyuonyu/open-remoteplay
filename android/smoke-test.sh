@@ -7,7 +7,7 @@ app=org.helloidea.openremoteplay
 kind=${1:-phone}
 apk=${APK:-android/app/build/outputs/apk/debug/app-debug.apk}
 mkdir -p screens
-adb root > /dev/null; sleep 3; adb wait-for-device
+adb root > /dev/null || true; sleep 3; adb wait-for-device  # for Chrome's settings; a TV refuses
 adb install -r "$apk"
 # Its explanation of full screens would cover them.
 adb shell settings put secure immersive_mode_confirmations confirmed
@@ -43,6 +43,13 @@ expect() { for _ in $(seq 1 "${2:-8}"); do resumed "$1" && return; sleep 1; done
 # Captured, a controller's touchpad only tells the view with the focus: without one, swipes go nowhere.
 picture_listens() {
     adb shell dumpsys activity top | grep -E 'SurfaceView\{[0-9a-f]+ [A-Z.]+ \.F' > /dev/null || fail "the touchpad would be ignored $1"
+}
+# While it's open its numbers change every second, too often for uiautomator to read it. The focus tells as well.
+panel_open() { adb shell dumpsys activity top | grep -E 'TextView\{[0-9a-f]+ [A-Z.]+ \.F' > /dev/null; }
+panel_opens() {
+    adb shell input gamepad keycombination BUTTON_L1 BUTTON_R1 BUTTON_SELECT
+    sleep 1
+    panel_open || fail "the panel doesn't open"
 }
 home() { adb shell am force-stop $app; adb shell am start -W -n $app/.MainActivity > /dev/null; }
 stage() { home; adb shell am start -W -n $app/.Stage --es scene "$1" > /dev/null; }
@@ -109,8 +116,7 @@ try_language() {
     fi
     for q in busy playing; do
         stage $q; sleep 3
-        adb shell input gamepad keycombination BUTTON_L1 BUTTON_R1 BUTTON_SELECT
-        await 'Stop playing|遊ぶのを終わる'
+        panel_opens
         screen "11-panel-$q" 2
     done
     # Chosen with the controller alone, and closed with it.
@@ -118,10 +124,9 @@ try_language() {
     adb shell "run-as $app cat shared_prefs/console.xml" | grep -q 'name="kbps" value="30000"' || fail "the quality didn't change"
     screen 12-changed 0
     sleep 2
-    adb shell input gamepad keycombination BUTTON_L1 BUTTON_R1 BUTTON_SELECT
-    await 'Stop playing|遊ぶのを終わる'
+    panel_opens
     pad BUTTON_B; sleep 1
-    if texts | grep -qE 'Stop playing|遊ぶのを終わる'; then fail "the panel doesn't close"; fi
+    if panel_open; then fail "the panel doesn't close"; fi
     resumed Stage || fail "closing the panel left the game"
     picture_listens "after the panel was used with the controller"
     adb shell input gamepad keycombination BUTTON_L1 BUTTON_R1 BUTTON_START

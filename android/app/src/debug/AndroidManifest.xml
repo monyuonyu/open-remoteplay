@@ -1,15 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
-        <!-- Only for smoke-test.sh, and only in debug builds. -->
+        <!-- Only for smoke-test.sh, and only in debug builds. No other app has this permission. -->
         <activity
             android:name=".Stage"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
-            android:exported="false"
+            android:exported="true"
+            android:permission="android.permission.DUMP"
             android:screenOrientation="sensorLandscape" />
         <activity
             android:name=".SignInStage"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation"
-            android:exported="false" />
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
     </application>
 </manifest>
