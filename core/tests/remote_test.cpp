@@ -240,7 +240,7 @@ static void paths() {
 // A whole session's beginning over a path, up to where it asks for the second one.
 struct Far : PathOpener, SessionListener {
     RemoteSecrets secret{{1, 2, 3, 4, 5, 6, 7, 8}, {1}, {2}, {3}};
-    net::Handle console, client;
+    net::Handle console, client, console2, client2;
     std::atomic<bool> asked{false}, over{false};
     Ending ending = Ending::Stopped;
     std::string detail;
@@ -252,17 +252,25 @@ struct Far : PathOpener, SessionListener {
         ::getsockname(h, reinterpret_cast<sockaddr*>(&a), &size);
         return a;
     }
-    Far() : console(net::open(SOCK_DGRAM)), client(net::open(SOCK_DGRAM)) {
-        const auto a = bound(console), b = bound(client);
-        CHECK(::connect(client, reinterpret_cast<const sockaddr*>(&a), sizeof a) == 0);
-        CHECK(::connect(console, reinterpret_cast<const sockaddr*>(&b), sizeof b) == 0);
+    static void tie(net::Handle x, net::Handle y) {
+        const auto a = bound(x), b = bound(y);
+        CHECK(::connect(y, reinterpret_cast<const sockaddr*>(&a), sizeof a) == 0);
+        CHECK(::connect(x, reinterpret_cast<const sockaddr*>(&b), sizeof b) == 0);
     }
-    ~Far() override { net::closeHandle(console); }
+    Far() : console(net::open(SOCK_DGRAM)), client(net::open(SOCK_DGRAM)),
+            console2(net::open(SOCK_DGRAM)), client2(net::open(SOCK_DGRAM)) {
+        tie(console, client);
+        tie(console2, client2);
+    }
+    ~Far() override {
+        net::closeHandle(console);
+        net::closeHandle(console2);
+    }
     std::optional<std::intptr_t> control() override { return static_cast<std::intptr_t>(client); }
     RemoteSecrets secrets() override { return secret; }
     std::optional<std::intptr_t> stream() override {
         asked = true;
-        return std::nullopt;
+        return static_cast<std::intptr_t>(client2);
     }
     void stop() override {}
     void onVideoFormat(unsigned, unsigned, const Bytes&) override {}
@@ -298,6 +306,7 @@ static void beginning() {
     const auto cipher = Cipher::forSession(nonce, key);
     uint16_t counter = 100;
     unsigned step = 0, controls = 0;
+    bool switched = false, streaming = false;
     const auto say = [&](uint16_t type, Bytes body) {
         const auto f = FarConsole::frame(type, std::move(body));
         net::send(far.console, f.data(), f.size());
@@ -314,7 +323,20 @@ static void beginning() {
     Session session("192.0.2.7", old, {}, far, std::shared_ptr<PathOpener>(&far, [](PathOpener*) {}));
     session.start();
     const auto until = Clock::now() + std::chrono::seconds(20);
-    while (!far.over && Clock::now() < until) {
+    while (!far.over && !streaming && Clock::now() < until) {
+        uint8_t hello[64];
+        // The stream's own first packet: only after both have agreed to switch
+        if (net::receive(far.console2, hello, sizeof hello) > 13) streaming = hello[0] == 0 && hello[13] == 1;
+        if (step == 5 && far.asked) {
+            // The session ID, only once the second path was asked for
+            const std::string id = "xSession1234";
+            const auto sealed = cipher.encrypt(1, reinterpret_cast<const uint8_t*>(id.data()), id.size());
+            std::string m(8, '\0');
+            put32(reinterpret_cast<uint8_t*>(&m[0]), static_cast<uint32_t>(sealed.size()));
+            put16(reinterpret_cast<uint8_t*>(&m[4]), 0x33);
+            data(m.append(sealed.begin(), sealed.end()));
+            step = 6;
+        }
         net::Poll wait{far.console, POLLIN, 0};
         net::poll(&wait, 1, 50);
         Bytes p(2048);
@@ -343,24 +365,22 @@ static void beginning() {
                 step = 3;
             } else if (step == 4 && text.rfind("GET /sie/ps5/rp/sess/ctrl", 0) == 0) {
                 data("HTTP/1.1 200 OK\r\nRP-Server-Type: AAAA\r\n\r\n");
-                const std::string id = "xSession1234";
-                const auto sealed = cipher.encrypt(1, reinterpret_cast<const uint8_t*>(id.data()), id.size());
-                std::string m(8, '\0');
-                put32(reinterpret_cast<uint8_t*>(&m[0]), static_cast<uint32_t>(sealed.size()));
-                put16(reinterpret_cast<uint8_t*>(&m[4]), 0x33);
-                data(m.append(sealed.begin(), sealed.end()));
                 step = 5;
             }
         }
         if (type == 0x0230) {
             ++controls;
             say(0x2430, FarConsole::numbers(counter, static_cast<uint16_t>(get16(&p[8]) + 1)));
+            if (p.size() == 34 && get16(&p[14]) == 0x0d) {
+                CHECK(controls >= 5);  // after it was told of the controller and the rest
+                switched = true;
+                data(std::string("\0\0\0\0\0\x34\0\0", 8));
+            }
         }
     }
     session.stop();
-    CHECK(step == 5 && controls >= 4 && far.asked);
-    CHECK(far.ending == Ending::Unreachable && far.detail == "no path");
-    if (step != 5) std::printf("  %u 段目で終わった: %s\n", step, far.detail.c_str());
+    CHECK(step == 6 && switched && streaming && far.ending == Ending::Stopped);
+    if (!streaming) std::printf("  %u 段目で終わった: %s\n", step, far.detail.c_str());
 }
 
 // The same finding of a path, with real sockets on this machine

@@ -21,6 +21,8 @@ public:
     std::function<void(const uint8_t*, size_t)> onResponse;  // to a request: HTTP, as over TCP
     std::function<void(const uint8_t*, size_t)> onMessage;   // a control message with its header of 8 bytes
 
+    std::function<void(const uint8_t*, size_t)> onOdd;       // what couldn't be made sense of
+
     // Starts over. `id` and `counter` are to be random.
     void open(uint32_t id, uint16_t counter, Clock::time_point now);
     void request(const std::string& text, Clock::time_point now);
@@ -44,7 +46,7 @@ private:
     void acknowledge();
     void acknowledged(uint16_t next);
     void receiveFrame(uint8_t kind, const uint8_t* body, size_t size, Clock::time_point now);
-    void receiveData(const uint8_t* body, size_t size, size_t offset);
+    void receiveData(const uint8_t* body, size_t size);
 
     State state_ = State::Idle;
     uint32_t id_ = 0;

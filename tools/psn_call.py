@@ -143,6 +143,7 @@ class Room:
     def __init__(self, token, session, account, duid, notices, web):
         self.token, self.session, self.account, self.duid, self.notices, self.web = token, session, account, duid, notices, web
         self.waiting = []
+        self.name, self.number = secrets.token_bytes(20), secrets.randbelow(0x7fff) + 1  # 2本目の道でも同じものを名乗る
 
     def read(self, notice):
         """知らせが伝言なら (種類, 番号, 中身) をためる。"""
@@ -174,7 +175,7 @@ def open_path(room, offer, udp, first_number):
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
         s.connect(("192.0.2.1", 9))  # 送りはしない。どの口から出るかを見るだけ
         inside = s.getsockname()[0], udp.getsockname()[1]
-    me, sid = secrets.token_bytes(20), secrets.randbelow(0x7fff) + 1
+    me, sid = room.name, room.number
     peer, their_sid = base64.b64decode(theirs["localHashedId"]), theirs["sid"]
 
     def place(kind, at):

@@ -15,6 +15,7 @@
 #include "net.h"
 #include "reference.h"
 #include "control_link.h"
+#include "crypto.h"
 #include "line_watch.h"
 #include "takion.h"
 #include "text.h"
@@ -47,7 +48,7 @@ constexpr auto kKeyframeFull = milliseconds(300);  // more, while the line is fu
 constexpr size_t kPicturesKept = 16;
 
 enum ControlMessage : uint16_t {
-    PinRequest = 0x04, EnableController = 0x13, ControllerDetails = 0x11, SessionId = 0x33,
+    PinRequest = 0x04, SwitchToStream = 0x0d, SwitchedToStream = 0x34, EnableController = 0x13, ControllerDetails = 0x11, SessionId = 0x33,
     Microphone = 0x36, SleepConsole = 0x50, HeartbeatRequest = 0xfe, HeartbeatReply = 0x1fe,
     DisplayDevices = 0x910,
 };
@@ -188,6 +189,9 @@ private:
             controlIn_.insert(controlIn_.end(), p, p + n);
             readControl();
         };
+        link_.onOdd = [this](const uint8_t* p, size_t n) {
+            log("制御の道に分からない荷物: " + std::to_string(n) + " バイト " + text::toHex(std::string(p, p + std::min<size_t>(n, 12))));
+        };
         std::random_device random;
         link_.open(random(), static_cast<uint16_t>(0x1ff + random() % 0x5e00), Clock::now());
         const auto until = Clock::now() + seconds(8);
@@ -321,8 +325,11 @@ private:
         });
         controlIn_.assign(rest.begin(), rest.end());
         log("制御の接続ができました");
-        // Without a session ID from the console, one of our own does as well.
+        // The console offers the second path right away, and its session ID may
+        // only come once that's open.
         readControl();
+        if (paths_ && !(udp_ = openPath(&PathOpener::stream))) return false;
+        // Without a session ID from the console, one of our own does as well.
         pump(Clock::now() + seconds(10), [&] { return !sessionId_.empty(); });
         if (ended_) return false;
         if (sessionId_.empty()) {
@@ -395,6 +402,8 @@ private:
                 if (std::all_of(id.begin(), id.end(), [](unsigned char c) { return std::isalnum(c); }))
                     sessionId_ = id;
                 if (!sessionId_.empty()) announceController();
+            } else if (type == SwitchedToStream) {
+                switched_ = true;
             } else if (type == PinRequest) {
                 end(Ending::NeedsPin);
             }
@@ -407,9 +416,18 @@ private:
         takion_.sendMessage(channel, message.data(), Clock::now());
     }
 
+    // Over a path of its own the console wants to hear when the stream begins.
+    bool switchToStream() {
+        Bytes p(24);
+        put32(&p[0], 16);
+        put16(&p[4], SwitchToStream);
+        crypto::random(&p[8], 16);
+        link_.sendMessage(p, Clock::now());
+        return pump(Clock::now() + seconds(5), [&] { return switched_; }) || end(Ending::Failed, "no switch to the stream");
+    }
+
     bool openStream() {
-        udp_ = paths_ ? openPath(&PathOpener::stream) : std::make_unique<net::Socket>(SOCK_DGRAM, &stop_);
-        if (!udp_) return false;
+        if (paths_ ? !switchToStream() : !(udp_ = std::make_unique<net::Socket>(SOCK_DGRAM, &stop_))) return false;
         net::setOption(udp_->handle(), SO_RCVBUF, 1 << 20);  // a keyframe comes in one burst
         const auto to = net::parseAddress(address_, kStreamPort);
         if (!paths_ && !udp_->connect(*to, Clock::now() + seconds(1))) return end(Ending::Unreachable, "UDP");
@@ -730,7 +748,7 @@ private:
     Takion takion_;
     KeyExchange exchange_;
     Block handshakeKey_{};
-    bool secured_ = false, streaming_ = false;
+    bool secured_ = false, streaming_ = false, switched_ = false;
     std::vector<Profile> profiles_;
     std::optional<unsigned> profile_;
     VideoAssembler assembler_;

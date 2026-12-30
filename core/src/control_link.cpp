@@ -147,21 +147,27 @@ void ControlLink::receiveFrame(uint8_t kind, const uint8_t* body, size_t size, C
     if (std::find(seen_.begin(), seen_.end(), counter) != seen_.end()) return;
     seen_.push_back(counter);
     if (seen_.size() > kRemembered) seen_.pop_front();
-    receiveData(body, size, kind == DataLong ? 8 : kind == DataShort ? 6 : kind == DataPlain ? 2 : 4);
+    receiveData(body, size);
 }
 
-void ControlLink::receiveData(const uint8_t* body, size_t size, size_t offset) {
-    if (size <= offset) return;
-    const uint8_t* const data = body + offset;
-    const size_t length = size - offset;
-    if (requested_) {
-        if (length < 5 || std::memcmp(data, "HTTP/", 5) != 0) return;
-        requested_ = false;
-        sent_.clear();
-        onResponse(data, length);
-        return;
+void ControlLink::receiveData(const uint8_t* body, size_t size) {
+    // How many numbers come before the data depends on the kind of the frame,
+    // and not all of the kinds are known. The data itself gives it away.
+    for (size_t offset = 2; offset <= 8 && offset + 5 <= size; offset += 2) {
+        const uint8_t* const data = body + offset;
+        const size_t length = size - offset;
+        if (requested_ && std::memcmp(data, "HTTP/", 5) == 0) {
+            requested_ = false;
+            sent_.clear();
+            onResponse(data, length);
+            return;
+        }
+        if (!requested_ && length >= 8 && get32(data) == length - 8) {
+            onMessage(data, length);
+            return;
+        }
     }
-    if (length >= 8 && get32(data) == length - 8) onMessage(data, length);
+    if (size > 8 && onOdd) onOdd(body, size);
 }
 
 void ControlLink::tick(Clock::time_point now) {
