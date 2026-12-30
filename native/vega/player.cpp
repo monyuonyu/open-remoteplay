@@ -172,7 +172,7 @@ void Player::reportTimes() {
         threads_ = now;
     }
     emit_("times", "", {{"fps", v.shown}, {"mbps", mbps}, {"decode", v.decodeMs}, {"total", v.totalMs},
-                        {"lost", double(s.lost - last_.lost)}});
+                        {"lost", double(s.lost - last_.lost)}, {"target", double(s.targetKbps)}});
     last_ = s;
     // However it comes about, a decoder that has fallen this far behind
     // doesn't catch up on its own.
