@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""PS5 に登録し、鍵を ~/.config/vega-remoteplay/console.json に残す。鍵は表示しない。
+"""PS5 に登録し、鍵を ~/.config/open-remoteplay/console.json に残す。鍵は表示しない。
 
 使い方: echo 12345678 | tools/register.py 192.0.2.25
 """
 import base64, json, os, pathlib, subprocess, sys
 
-home = pathlib.Path.home() / ".config/vega-remoteplay"
+home = pathlib.Path.home() / ".config/open-remoteplay"
 root = pathlib.Path(__file__).resolve().parent.parent
 account = base64.b64decode(json.loads((home / "account.json").read_text())["psn_account_id"]).hex()
 run = subprocess.run([root / "build/asan/rp-register", sys.argv[1]],

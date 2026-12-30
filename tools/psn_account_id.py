@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PSN のアカウント ID を1度だけ調べ、~/.config/vega-remoteplay/account.json に残す。
+"""PSN のアカウント ID を1度だけ調べ、~/.config/open-remoteplay/account.json に残す。
 
 この機体の中だけのページを開き、サインイン後の URL を貼ってもらう。
 パスワードは扱わない。途中の鍵は保存も表示もしない。
@@ -15,7 +15,7 @@ LOGIN = f"{AUTH}/authorize?" + urllib.parse.urlencode({
     "client_id": CLIENT.split(":")[0], "redirect_uri": REDIRECT, "scope": "psn:clientapp",
     "request_locale": "ja_JP", "ui": "pr", "service_logo": "ps", "layout_type": "popup",
     "smcid": "remoteplay", "prompt": "always", "PlatformPrivacyWs1": "minimal"})
-OUT = pathlib.Path.home() / ".config/vega-remoteplay/account.json"
+OUT = pathlib.Path.home() / ".config/open-remoteplay/account.json"
 PATH = "/" + secrets.token_urlsafe(16)
 
 

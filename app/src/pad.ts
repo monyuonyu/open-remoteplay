@@ -42,7 +42,8 @@ const buttons: Record<string, number> = {
   right_menu_btn_start: Button.options, btn_start: Button.options,
   left_menu_btn_select: Button.create, btn_select: Button.create,
   btn_mode: Button.home,
-  btn_touch: Button.touchpad, btn_left: Button.touchpad,
+  // The DualSense's touchpad, pressed down. Vega passes on no touches.
+  btn_0: Button.touchpad, btn_misc: Button.touchpad, btn_touch: Button.touchpad, btn_left: Button.touchpad,
 };
 
 const SONY = 0x054c;

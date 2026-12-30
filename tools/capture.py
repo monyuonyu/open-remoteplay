@@ -3,6 +3,6 @@
 import json, pathlib, subprocess, sys
 
 root = pathlib.Path(__file__).resolve().parent.parent
-c = json.loads((pathlib.Path.home() / ".config/vega-remoteplay/console.json").read_text())
+c = json.loads((pathlib.Path.home() / ".config/open-remoteplay/console.json").read_text())
 sys.exit(subprocess.run([root / "build/asan/rp-capture", c["address"], *sys.argv[1:]],
                         input=f"{c['regist_key']}\n{c['session_key']}\n", text=True).returncode)

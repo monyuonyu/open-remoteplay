@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="260 -40 760 760">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1b2a63"/><stop offset="1" stop-color="#0a0f26"/>
+    </linearGradient>
+    <linearGradient id="warm" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffd27a"/><stop offset="1" stop-color="#ff7a59"/>
+    </linearGradient>
+  </defs>
+  <rect x="200" y="-100" width="880" height="880" fill="url(#sky)"/>
+  <!-- A controller, sending its signal out to a screen -->
+  <g fill="none" stroke="url(#warm)" stroke-width="26" stroke-linecap="round">
+    <path d="M520 250 A170 170 0 0 1 760 250" opacity="1"/>
+    <path d="M450 180 A268 268 0 0 1 830 180" opacity=".65"/>
+    <path d="M380 110 A366 366 0 0 1 900 110" opacity=".35"/>
+  </g>
+  <path d="M452 330 H828 C905 330 948 392 966 482 C982 562 958 622 902 622 C854 622 826 560 788 532
+           C770 518 752 514 730 514 H550 C528 514 510 518 492 532 C454 560 426 622 378 622
+           C322 622 298 562 314 482 C332 392 375 330 452 330 Z" fill="#f4f6ff"/>
+  <g fill="#1b2a63">
+    <rect x="440" y="378" width="28" height="92" rx="8"/><rect x="408" y="410" width="92" height="28" rx="8"/>
+    <circle cx="826" cy="386" r="16"/><circle cx="826" cy="462" r="16"/>
+    <circle cx="788" cy="424" r="16"/><circle cx="864" cy="424" r="16"/>
+    <circle cx="562" cy="462" r="34"/><circle cx="718" cy="462" r="34"/>
+  </g>
+</svg>

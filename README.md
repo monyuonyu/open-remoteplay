@@ -47,7 +47,7 @@ installed and the stick in developer mode over TCP/IP:
     TV=TV_ADDRESS:5555 tools/tv.sh build
     TV=TV_ADDRESS:5555 tools/setup_tv.py    # hands your registration to the app
 
-The keys stay in `~/.config/vega-remoteplay` on your computer and in the app's
+The keys stay in `~/.config/open-remoteplay` on your computer and in the app's
 own folder on the TV. Anyone who has them can use your console, so never share
 a package made while `setup_tv.py` runs.
 

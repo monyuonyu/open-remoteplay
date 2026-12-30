@@ -229,21 +229,21 @@ export const App = () => {
   // longer moves around the screen, so it's on only during a game.
   const pad = useRef(restingPad);
   const lastCircle = useRef(0);
-  const unused = useRef(new Set<string>());
+  const seen = useRef(new Set<string>());
   const inGame = page === 'game';
   const leaveGame = useRef(goHome);
   leaveGame.current = goHome;
   const {setEnabled} = useGamepadEventHandler(useCallback((event: GamepadEvent) => {
     const next = applyEvent(pad.current, event);
-    if (next === pad.current) {
-      // Tells which buttons arrive that aren't used yet, once each.
-      const seen = `${event.eventType} ${event.eventKeyAction}`;
-      if (event.eventType !== 'axis' && !unused.current.has(seen)) {
-        unused.current.add(seen);
-        native.note(`unused controller event ${seen}`);
-      }
-      return;
+    // Says once for each what the controller sends, used or not: the names
+    // differ from one controller to the next.
+    const names = event.eventType === 'axis' ? Object.keys(event.axis ?? {}) : [event.eventType];
+    for (const name of names) {
+      if (seen.current.has(name)) continue;
+      seen.current.add(name);
+      native.note(`controller event ${name}${next === pad.current ? ' (no change)' : ''}`);
     }
+    if (next === pad.current) return;
     // eslint-disable-next-line no-bitwise
     if (next.buttons & Button.circle) lastCircle.current = Date.now();
     pad.current = next;

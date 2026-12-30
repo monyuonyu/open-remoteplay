@@ -7,7 +7,7 @@
 """
 import base64, json, os, pathlib, signal, subprocess, sys, time
 
-home = pathlib.Path.home() / ".config/vega-remoteplay"
+home = pathlib.Path.home() / ".config/open-remoteplay"
 console = json.loads((home / "console.json").read_text())
 account = base64.b64decode(json.loads((home / "account.json").read_text())["psn_account_id"])
 fields = {"account": account.hex(), "address": console["address"], "name": console.get("name", "PS5"),
