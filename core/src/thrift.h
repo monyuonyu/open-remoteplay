@@ -30,7 +30,7 @@ public:
     bool stuck() const { return strained_ >= kPatience; }  // needs more than the console will give soon
 
 private:
-    static constexpr unsigned kPatience = 8;
+    static constexpr unsigned kPatience = 12;
     struct Second { unsigned came, lost; };
     std::deque<Second> seconds_;
     unsigned limit_ = 0, enough_, floor_;

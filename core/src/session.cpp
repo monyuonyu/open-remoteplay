@@ -674,8 +674,10 @@ private:
             const auto came = takion_.packets(), lost = takion_.packetsLost();
             if (settings_.thrifty && now >= nextThrift_) {
                 nextThrift_ = now + seconds(1);
-                thrift_.update(static_cast<unsigned>(stats_.frames - cameBefore_),
-                               static_cast<unsigned>(stats_.lost - lostBefore_), stats_.targetKbps);
+                // What gets lost on a full line says nothing about the console's limit.
+                if (!line_.full())
+                    thrift_.update(static_cast<unsigned>(stats_.frames - cameBefore_),
+                                   static_cast<unsigned>(stats_.lost - lostBefore_), stats_.targetKbps);
                 cameBefore_ = stats_.frames;
                 lostBefore_ = stats_.lost;
                 stats_.enoughKbps = thrift_.enough();

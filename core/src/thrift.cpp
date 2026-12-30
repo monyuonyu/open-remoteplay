@@ -6,8 +6,9 @@ namespace rp {
 namespace {
 
 constexpr size_t kLooking = 5;       // seconds
-constexpr unsigned kEasy = 3, kStrained = 9;  // per cent of the pictures; a radio loses one now and then
-constexpr unsigned kHopeless = 18;   // per cent: it won't get better by itself soon
+// Per cent of the pictures. A radio loses one now and then. In play, a limit a
+// fifth higher made the difference between one in a hundred missing and one in eight.
+constexpr unsigned kEasy = 1, kStrained = 4;
 constexpr unsigned kStep = 4;        // per cent
 // Going too low costs many seconds of stumbling, and one step lower saves but a
 // little. So it takes this many calm seconds to try a bit below what was too little.
@@ -26,7 +27,7 @@ void Thrift::update(unsigned came, unsigned lost, unsigned target) {
         missing += s.lost;
     }
     if (missing * 100 > all * kStrained && seconds_.size() >= 3) {
-        strained_ = missing * 100 > all * kHopeless ? strained_ + 1 : 0;
+        ++strained_;
         calm_ = 0;
         limit_ = 0;
         floor_ = std::max(floor_, target + target / 10);
