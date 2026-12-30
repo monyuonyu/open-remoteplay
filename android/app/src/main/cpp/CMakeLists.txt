@@ -11,3 +11,5 @@ add_subdirectory(${ROOT}/third_party/opus opus EXCLUDE_FROM_ALL)
 add_library(remoteplay SHARED audio.cpp jni.cpp video.cpp)
 target_compile_options(remoteplay PRIVATE -Wall -Wextra)
 target_link_libraries(remoteplay PRIVATE rpcore opus aaudio android log mediandk)
+# Android 15 and later can run with 16 KB memory pages; NDK 27 still aligns to 4 KB by default.
+target_link_options(remoteplay PRIVATE -Wl,-z,max-page-size=16384)

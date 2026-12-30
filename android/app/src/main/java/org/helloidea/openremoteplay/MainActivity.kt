@@ -6,6 +6,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.graphics.Color
 import android.os.Bundle
 import android.text.InputType
 import android.util.Base64
@@ -52,7 +53,7 @@ class MainActivity : Activity() {
 
     private fun showHome(message: String) {
         page.removeAllViews()
-        page.addView(TextView(this).apply { text = "PS5 リモートプレイ"; textSize = 28f; gravity = Gravity.CENTER })
+        page.addView(TextView(this).apply { text = "PS5 リモートプレイ"; textSize = 28f; setTextColor(Color.WHITE); gravity = Gravity.CENTER })
         status = TextView(this).apply { text = message; textSize = 16f; gravity = Gravity.CENTER; setPadding(0, 24, 0, 24) }
         page.addView(status)
         if (saved.contains("session")) {

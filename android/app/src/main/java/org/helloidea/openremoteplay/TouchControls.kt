@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -51,6 +52,7 @@ class TouchControls(context: Context, private val onChange: (Pad) -> Unit) : Vie
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Color.argb(120, 255, 255, 255) }
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; color = Color.argb(200, 255, 255, 255) }
     private val box = RectF()
+    private val arrow = Path()
     private var padTouched = 0L
     private var padPressed = false
 
@@ -85,7 +87,16 @@ class TouchControls(context: Context, private val onChange: (Pad) -> Unit) : Vie
                 Kind.DPAD -> {
                     for ((dx, dy, b) in DIRECTIONS) {
                         fill.color = Color.argb(if (held && pad.buttons and b != 0) 130 else 45, 255, 255, 255)
-                        canvas.drawCircle(c.cx + dx * c.r * .68f, c.cy + dy * c.r * .68f, c.r * .36f, fill)
+                        val x = c.cx + dx * c.r * .68f
+                        val y = c.cy + dy * c.r * .68f
+                        canvas.drawCircle(x, y, c.r * .36f, fill)
+                        val a = c.r * .14f
+                        arrow.rewind()
+                        arrow.moveTo(x + dx * a, y + dy * a)
+                        arrow.lineTo(x - dx * a * .7f - dy * a, y - dy * a * .7f - dx * a)
+                        arrow.lineTo(x - dx * a * .7f + dy * a, y - dy * a * .7f + dx * a)
+                        arrow.close()
+                        canvas.drawPath(arrow, text)
                     }
                 }
                 else -> canvas.drawCircle(c.cx, c.cy, c.r, fill)
