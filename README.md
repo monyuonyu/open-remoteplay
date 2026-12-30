@@ -11,9 +11,12 @@ started on **Fire TV sticks with Vega OS**, where Android apps don't run.
 - About 5–19 ms from a picture's first packet to handing it to the display
 - About a tenth of the stick's processor
 - Keeps 60 frames a second with one packet in twelve lost
+- Lowers the picture quality before a narrow line stalls: about 60 frames a second
+  even at 2 Mbit/s (measured in a calm scene)
 - Bluetooth controllers, sound, waking the console from rest mode (untested)
 
-Not there yet: rumble on the Fire TV, motion controls, HDR, PS4. On the Fire TV,
+Not there yet: rumble on the Fire TV, motion controls, HDR, PS4, playing
+away from home ([in the works](docs/01-from-anywhere.md), without a VPN). On the Fire TV,
 hold the touchpad button and move the right stick to swipe.
 
 | Platform | State |
@@ -21,7 +24,7 @@ hold the touchpad button and move the right stick to swipe.
 | Fire TV (Vega OS) | plays |
 | Linux | streams, decoded by the graphics hardware (VAAPI); little tested |
 | Windows, macOS | builds; not run against a console yet |
-| Android, Fire OS 7 and later | builds; not run yet |
+| Android, Fire OS 7 and later | plays on a Galaxy Note10+ (60 fps, about 11 ms); not tried on others |
 | iOS | opens on the simulator; no signed build, not run on a device |
 
 ## How it's built
