@@ -321,7 +321,7 @@ object Psn {
                 val ours = if (near || outside.isEmpty()) home else outside
                 send("ACCEPT", ++sent, request(offer, 0, listOf((known?.let { JSONObject(it.toString()) } ?: place("STATIC", path))
                     .put("mappedAddr", ours.substringBefore(':')).put("mappedPort", ours.substringAfter(':').toInt())), ""))
-                if (!Native.settle(socket, name, number, offer.name, offer.id, path, 700)) return -1.also { Native.closeSocket(socket) }
+                if (!Native.settle(socket, name, number, offer.name, offer.id, path, 700)) throw IOException("PS5 への道が閉じました")
                 var accepted: Message? = take("ACCEPT")
                 if (accepted == null) wait(10) { accepted = take("ACCEPT"); accepted != null }
                 send("RESULT", (accepted ?: throw IOException("PS5 が道を認めません")).number, JSONObject())
