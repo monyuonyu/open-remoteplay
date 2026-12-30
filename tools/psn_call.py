@@ -219,6 +219,9 @@ def open_path(room, offer):
         elif len(p) == 88 and p[0] == 7 and p[75:80] == knock and not path:
             path = who
             chosen = places.get(who) or place("STATIC", who)
+            # こちらのどの番地と話すのかも入れる。空だと、PS5 は道を認めても、その上では返事をしない。
+            home = chosen["type"] == "LOCAL" or who[0].startswith(("10.", "192.168."))
+            chosen = {**chosen, **dict(zip(("mappedAddr", "mappedPort"), inside if home else outside or inside))}
             say(f"道が開きました（{chosen['type']}）")
             room.send("ACCEPT", 2, request(0, [chosen], ""))
             quiet = now + 1.5
@@ -285,13 +288,14 @@ def knock_control(udp, at, answer):
     theirs = int.from_bytes(second[:2], "big") + 1
     keys = json.loads(FILE.with_name("console.json").read_text())
     text = (f"GET /sie/ps5/rp/sess/init HTTP/1.1\r\nHost: {at[0]}:{at[1]}\r\nUser-Agent: remoteplay Windows\r\n"
-            f"Connection: close\r\nContent-Length: 0\r\nRP-Registkey: {keys['regist_key']}\r\nRp-Version: 1.0\r\n\r\n").encode()
+            f"Connection: close\r\nContent-Length: 0\r\nRP-Registkey: {keys['regist_key'].encode().hex()}\r\nRp-Version: 1.0\r\n\r\n").encode()
     reply = ask("始めたいという頼み", frame(0x2030, n(count + 2) + n(theirs)) + frame(0x0230, n(count + 2) + text),
                 lambda k: k & 15 in (2, 6))
     if reply is None:
         return False
     line = reply[reply.find(b"HTTP/"):].split(b"\r\n")[0] if b"HTTP/" in reply else b"?"
-    say("PS5 の答え: " + line.decode(errors="replace"))
+    why = re.search(rb"RP-Application-Reason: *(\w+)", reply)
+    say("PS5 の答え: " + line.decode(errors="replace") + (f"（理由 {why[1].decode()}）" if why else ""))
     theirs = int.from_bytes(reply[:2], "big") + 1
     ask("終わりの合図", frame(0x2430, n(count + 3) + n(theirs) + b"\0\x92"), lambda k: k == 0xc0, 3)
     return b" 200 " in line

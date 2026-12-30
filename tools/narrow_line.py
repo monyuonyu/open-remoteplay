@@ -114,7 +114,14 @@ async def tcp(reader, writer):
     arrived = asyncio.Event()
     later(up.when(60, udp=False), lambda _: arrived.set(), b"")
     await arrived.wait()
-    there_r, there_w = await asyncio.open_connection(o.console, 9295)
+    for left in range(20, 0, -1):  # 接続と接続のあいだは、PS5 が一瞬断ることがある
+        try:
+            there_r, there_w = await asyncio.open_connection(o.console, 9295)
+            break
+        except ConnectionRefusedError:
+            if left == 1:
+                return writer.close()
+            await asyncio.sleep(.1)
 
     async def pump(line, r, w):
         while data := await r.read(4096):
