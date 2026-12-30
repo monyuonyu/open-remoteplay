@@ -21,6 +21,11 @@ public:
     // (0 to 31) picks the constants to mix in.
     static Cipher forRegistering(const Block& nonce, unsigned column, uint32_t pin);
 
+    // The same from far away: `ours` and `ours2` went to the console through PSN,
+    // and `theirs` came back the same way.
+    static Cipher forRegisteringRemotely(const Block& nonce, unsigned column, const Block& ours,
+                                         const Block& ours2, const Block& theirs);
+
     // Connecting: from the nonce the console sent and the key from registering.
     static Cipher forSession(const Block& consoleNonce, const Block& sessionKey);
 
@@ -37,6 +42,7 @@ private:
 
 // How the nonce travels in a registration request, and back.
 Block maskNonce(const Block& nonce, unsigned column);
+Block maskNonceRemotely(const Block& nonce, unsigned column);
 Block unmaskNonce(const Block& masked, unsigned column);
 
 }  // namespace rp

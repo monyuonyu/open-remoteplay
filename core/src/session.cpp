@@ -246,8 +246,33 @@ private:
         return text::toBase64(cipher_.encrypt(sentCount_++, data.data(), data.size()));
     }
 
+    // The same path is used again for what comes next, from the start.
+    void finishRequest() {
+        link_.finish(Clock::now());
+        pump(Clock::now() + seconds(3), [&] { return link_.state() == ControlLink::State::Finished; });
+    }
+
+    // What registering at home gave us isn't accepted here.
+    bool registerOverPath() {
+        const auto asked = buildRegisterRequest(paths_->secrets());
+        std::string head = "POST /sie/ps5/rp/sess/rgst HTTP/1.1\r\n HTTP/1.1\r\nHOST: " + address_ +
+                           "\r\nUser-Agent: remoteplay Windows\r\nConnection: close\r\nContent-Length: " +
+                           std::to_string(asked.body.size()) + "\r\nRP-Version: 1.0\r\n\r\n";
+        std::string body;
+        const auto reply = requestOverPath(head.append(asked.body.begin(), asked.body.end()), body);
+        if (!reply) return end(Ending::Unreachable, "no answer to registering");
+        if (text::parseHttp(*reply) != 200) return end(Ending::Refused, "registering: " + reply->substr(0, reply->find('\r')));
+        const auto plain = asked.cipher.decrypt(0, reinterpret_cast<const uint8_t*>(body.data()), body.size());
+        auto c = parseCredentials({reinterpret_cast<const char*>(plain.data()), plain.size()});
+        if (!c) return end(Ending::Failed, "registering: unreadable answer of " + std::to_string(body.size()) + " bytes");
+        credentials_ = std::move(*c);
+        log("この道の上で登録できました");
+        finishRequest();
+        return !ended_;
+    }
+
     bool openControl() {
-        if (paths_ && !(control_ = openPath(&PathOpener::control))) return false;
+        if (paths_ && (!(control_ = openPath(&PathOpener::control)) || !registerOverPath())) return false;
         std::string rest;
         Block nonce{};
         {
@@ -267,10 +292,7 @@ private:
             });
             if (!found) return end(Ending::Failed, "no nonce");
         }
-        if (paths_) {  // the same path is used again, from the start
-            link_.finish(Clock::now());
-            pump(Clock::now() + seconds(3), [&] { return link_.state() == ControlLink::State::Finished; });
-        }
+        if (paths_) finishRequest();
         cipher_ = Cipher::forSession(nonce, credentials_.sessionKey);
 
         auto auth = bytesOf(credentials_.registKey);
@@ -694,7 +716,7 @@ private:
     const std::shared_ptr<PathOpener> paths_;  // none at home
     ControlLink link_;
     const std::string address_;
-    const Credentials credentials_;
+    Credentials credentials_;
     const StreamSettings settings_;
     SessionListener& listener_;
     const net::Signal wake_, stop_;

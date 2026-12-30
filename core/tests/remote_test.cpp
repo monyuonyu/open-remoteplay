@@ -6,7 +6,11 @@
 
 #include "../src/control_link.h"
 #include "../src/path_finder.h"
+#include "../src/net.h"
+#include "../src/ps5_tables.h"
+#include "../src/text.h"
 #include "check.h"
+#include "rp/session.h"
 
 using namespace rp;
 using std::chrono::milliseconds;
@@ -232,7 +236,134 @@ static void paths() {
     CHECK(stunRequest(id).size() == 20);
 }
 
+// A whole session's beginning over a path, up to where it asks for the second one.
+struct Far : PathOpener, SessionListener {
+    RemoteSecrets secret{{1, 2, 3, 4, 5, 6, 7, 8}, {1}, {2}, {3}};
+    net::Handle console, client;
+    std::atomic<bool> asked{false}, over{false};
+    Ending ending = Ending::Stopped;
+    std::string detail;
+
+    static sockaddr_in bound(net::Handle h) {
+        auto a = *net::parseAddress("127.0.0.1", 0);
+        socklen_t size = sizeof a;
+        CHECK(::bind(h, reinterpret_cast<sockaddr*>(&a), size) == 0);
+        ::getsockname(h, reinterpret_cast<sockaddr*>(&a), &size);
+        return a;
+    }
+    Far() : console(net::open(SOCK_DGRAM)), client(net::open(SOCK_DGRAM)) {
+        const auto a = bound(console), b = bound(client);
+        CHECK(::connect(client, reinterpret_cast<const sockaddr*>(&a), sizeof a) == 0);
+        CHECK(::connect(console, reinterpret_cast<const sockaddr*>(&b), sizeof b) == 0);
+    }
+    ~Far() override { net::closeHandle(console); }
+    std::optional<std::intptr_t> control() override { return static_cast<std::intptr_t>(client); }
+    RemoteSecrets secrets() override { return secret; }
+    std::optional<std::intptr_t> stream() override {
+        asked = true;
+        return std::nullopt;
+    }
+    void stop() override {}
+    void onVideoFormat(unsigned, unsigned, const Bytes&) override {}
+    bool onVideoFrame(const VideoFrame&) override { return true; }
+    void onEnded(Ending e, const std::string& d) override {
+        ending = e;
+        detail = d;
+        over = true;
+    }
+
+    // Reads the registration the way the console does, and answers it.
+    Bytes registered(const Bytes& body) const {
+        const unsigned column = body[0] >> 3;
+        Block nonce;
+        for (size_t i = 0; i < 16; ++i) {
+            const uint8_t masked = i < 8 ? body[0x191 + i] : body[0xc7 + i - 8];
+            nonce[i] = static_cast<uint8_t>((masked ^ ps5::kRemoteNonceTable[i * 32 + column]) - 0x2b + i);
+        }
+        const auto cipher = Cipher::forRegisteringRemotely(nonce, body[0x18d] & 31, secret.ours, secret.ours2, secret.theirs);
+        const auto fields = cipher.decrypt(0, &body[0x1e0], body.size() - 0x1e0);
+        CHECK(std::string(fields.begin(), fields.end()).find("Np-AccountId: AQIDBAUGBwg=") != std::string::npos);
+        const std::string answer = "PS5-Nickname: x\r\nPS5-Mac: 0a0b0c0d0e0f\r\nPS5-RegistKey: "
+            "31613262336334640000000000000000\r\nRP-Key: 000102030405060708090a0b0c0d0e0f\r\n";
+        return cipher.encrypt(0, reinterpret_cast<const uint8_t*>(answer.data()), answer.size());
+    }
+};
+
+static void beginning() {
+    Far far;
+    Block key;
+    for (uint8_t i = 0; i < 16; ++i) key[i] = i;
+    const Block nonce{9, 8, 7, 6, 5, 4, 3, 2, 1};
+    const auto cipher = Cipher::forSession(nonce, key);
+    uint16_t counter = 100;
+    unsigned step = 0, controls = 0;
+    const auto say = [&](uint16_t type, Bytes body) {
+        const auto f = FarConsole::frame(type, std::move(body));
+        net::send(far.console, f.data(), f.size());
+    };
+    const auto data = [&](const std::string& s) {
+        Bytes body(2);
+        put16(&body[0], counter++);
+        body.insert(body.end(), s.begin(), s.end());
+        say(0x0230, body);
+    };
+    Credentials old;  // from home: not to be used
+    old.registKey = "ffffffff";
+    // Session closes the client's socket; the listener has to outlive it.
+    Session session("192.0.2.7", old, {}, far, std::shared_ptr<PathOpener>(&far, [](PathOpener*) {}));
+    session.start();
+    const auto until = Clock::now() + std::chrono::seconds(20);
+    while (!far.over && Clock::now() < until) {
+        net::Poll wait{far.console, POLLIN, 0};
+        net::poll(&wait, 1, 50);
+        Bytes p(2048);
+        const auto n = net::receive(far.console, p.data(), p.size());
+        if (n < 10) continue;
+        p.resize(static_cast<size_t>(n));
+        const uint16_t type = get16(&p[6]);
+        if (type == 0x8030) say(0xd000, Bytes(12));
+        if (type == 0x9030) say(0xa030, FarConsole::numbers(counter++, 0));
+        if (type == 0x2430 && step % 2 == 1 && step < 4) {
+            ++step;
+            say(0xc000, {});
+        }
+        if (type == 0x2030) {
+            const std::string text(p.begin() + 22, p.end());
+            const auto end = text.find("\r\n\r\n");
+            CHECK(end != std::string::npos);
+            if (step == 0 && text.rfind("POST /sie/ps5/rp/sess/rgst", 0) == 0) {
+                const auto b = far.registered(Bytes(text.begin() + static_cast<ptrdiff_t>(end + 4), text.end()));
+                data("HTTP/1.1 200 OK\r\nContent-Length: " + std::to_string(b.size()) + "\r\n\r\n" + std::string(b.begin(), b.end()));
+                step = 1;
+            } else if (step == 2 && text.rfind("GET /sie/ps5/rp/sess/init", 0) == 0) {
+                // With the key it was given just now
+                CHECK(text.find("RP-Registkey: 3161326233633464") != std::string::npos);
+                data("HTTP/1.1 200 OK\r\nRP-Nonce: " + text::toBase64(nonce.data(), nonce.size()) + "\r\n\r\n");
+                step = 3;
+            } else if (step == 4 && text.rfind("GET /sie/ps5/rp/sess/ctrl", 0) == 0) {
+                data("HTTP/1.1 200 OK\r\nRP-Server-Type: AAAA\r\n\r\n");
+                const std::string id = "xSession1234";
+                const auto sealed = cipher.encrypt(1, reinterpret_cast<const uint8_t*>(id.data()), id.size());
+                std::string m(8, '\0');
+                put32(reinterpret_cast<uint8_t*>(&m[0]), static_cast<uint32_t>(sealed.size()));
+                put16(reinterpret_cast<uint8_t*>(&m[4]), 0x33);
+                data(m.append(sealed.begin(), sealed.end()));
+                step = 5;
+            }
+        }
+        if (type == 0x0230) {
+            ++controls;
+            say(0x2430, FarConsole::numbers(counter, static_cast<uint16_t>(get16(&p[8]) + 1)));
+        }
+    }
+    session.stop();
+    CHECK(step == 5 && controls >= 4 && far.asked);
+    CHECK(far.ending == Ending::Unreachable && far.detail == "no path");
+    if (step != 5) std::printf("  %u 段目で終わった: %s\n", step, far.detail.c_str());
+}
+
 int main() {
+    beginning();
     paths();
     overLine(0, 1);
     for (unsigned seed = 1; seed <= 200; ++seed) overLine(20, seed);

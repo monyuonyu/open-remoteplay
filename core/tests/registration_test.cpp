@@ -103,6 +103,20 @@ static RegisterResult against(Act act, const char* pin) {
 }
 
 int main() {
+    {
+        // From far away, compared with chiaki-ng as well
+        Block nonce, theirs, ours, ours2;
+        for (unsigned i = 0; i < 16; ++i) {
+            nonce[i] = static_cast<uint8_t>(i * 17 + 3);
+            theirs[i] = static_cast<uint8_t>(i * 5 + 1);
+            ours[i] = static_cast<uint8_t>(200 - i * 7);
+            ours2[i] = static_cast<uint8_t>(i * i);
+        }
+        CHECK(Cipher::forRegisteringRemotely(nonce, 0, ours, ours2, theirs).key() == block("73cdc2cdc61c7c8106c289dc02d9e68d"));
+        CHECK(maskNonceRemotely(nonce, 0) == block("576f62e497a92195daf33c4296621e5a"));
+        CHECK(Cipher::forRegisteringRemotely(nonce, 31, ours, ours2, theirs).key() == block("4096991408d7d7f8b75bc0f7735bc8f2"));
+        CHECK(maskNonceRemotely(nonce, 31) == block("56d2329cb0cc1a4a44269b497f447234"));
+    }
     for (const auto& v : kVectors) {
         const auto nonce = block(v.nonce);
         const auto cipher = Cipher::forRegistering(nonce, v.column, v.pin);

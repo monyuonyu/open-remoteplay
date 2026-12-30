@@ -68,14 +68,17 @@ std::optional<uint32_t> parsePin(std::string_view text) {
     return pin;
 }
 
-RegisterRequest buildRegisterRequest(const AccountId& account, uint32_t pin) {
+namespace {
+
+template <typename Mask, typename MakeCipher>
+RegisterRequest build(const AccountId& account, Mask mask, MakeCipher makeCipher) {
     Bytes body(kFieldsAt);
     crypto::random(body.data(), body.size());
     const auto nonce = randomBlock();
-    const auto masked = maskNonce(nonce, body[kNonceColumnAt] >> 3);
+    const Block masked = mask(nonce, body[kNonceColumnAt] >> 3);
     std::copy_n(masked.begin(), 8, body.begin() + kNonceFirstHalfAt);
     std::copy_n(masked.begin() + 8, 8, body.begin() + kNonceSecondHalfAt);
-    const auto cipher = Cipher::forRegistering(nonce, body[kKeyColumnAt] & 31, pin);
+    const Cipher cipher = makeCipher(nonce, body[kKeyColumnAt] & 31);
 
     const auto fields = std::string("Client-Type: ") + kClientType + "\r\nNp-AccountId: " +
                         text::toBase64(account.data(), account.size()) + "\r\n";
@@ -83,6 +86,19 @@ RegisterRequest buildRegisterRequest(const AccountId& account, uint32_t pin) {
         cipher.encrypt(0, reinterpret_cast<const uint8_t*>(fields.data()), fields.size());
     body.insert(body.end(), sealed.begin(), sealed.end());
     return {std::move(body), cipher};
+}
+
+}  // namespace
+
+RegisterRequest buildRegisterRequest(const AccountId& account, uint32_t pin) {
+    return build(account, maskNonce,
+                 [&](const Block& nonce, unsigned column) { return Cipher::forRegistering(nonce, column, pin); });
+}
+
+RegisterRequest buildRegisterRequest(const RemoteSecrets& s) {
+    return build(s.account, maskNonceRemotely, [&](const Block& nonce, unsigned column) {
+        return Cipher::forRegisteringRemotely(nonce, column, s.ours, s.ours2, s.theirs);
+    });
 }
 
 std::optional<Credentials> parseCredentials(std::string_view input) {

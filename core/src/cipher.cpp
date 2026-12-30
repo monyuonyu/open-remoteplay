@@ -33,6 +33,15 @@ Cipher Cipher::forRegistering(const Block& nonce, unsigned column, uint32_t pin)
     return {key, nonce};
 }
 
+Cipher Cipher::forRegisteringRemotely(const Block& nonce, unsigned column, const Block& ours,
+                                      const Block& ours2, const Block& theirs) {
+    checkColumn(column);
+    const auto mixed = Cipher(ours, ours2).encrypt(0, theirs.data(), theirs.size());
+    Block key;
+    for (size_t i = 0; i < key.size(); ++i) key[i] = ps5::kRemoteKeyTable[i * kColumns + column] ^ mixed[i];
+    return {key, nonce};
+}
+
 Cipher Cipher::forSession(const Block& theirs, const Block& sessionKey) {
     constexpr size_t kRow = 0x70;
     const uint8_t* const nonceRow = ps5::kSessionNonceTable + (theirs[0] >> 3) * kRow;
@@ -75,6 +84,14 @@ Block maskNonce(const Block& nonce, unsigned column) {
     for (size_t i = 0; i < out.size(); ++i)
         out[i] = static_cast<uint8_t>((nonce[i] ^ ps5::kRegisterNonceTable[i * kColumns + column]) -
                                       0x2d + i);
+    return out;
+}
+
+Block maskNonceRemotely(const Block& nonce, unsigned column) {
+    checkColumn(column);
+    Block out;
+    for (size_t i = 0; i < out.size(); ++i)
+        out[i] = static_cast<uint8_t>(nonce[i] - i + 0x2b) ^ ps5::kRemoteNonceTable[i * kColumns + column];
     return out;
 }
 

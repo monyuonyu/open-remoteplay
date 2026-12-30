@@ -43,6 +43,14 @@ struct RegisterRequest {
     Cipher cipher;  // reads the reply
 };
 RegisterRequest buildRegisterRequest(const AccountId& account, uint32_t pin);
+
+// What registering takes when the console isn't at home: PSN has passed on
+// two random blocks of ours and one of the console's.
+struct RemoteSecrets {
+    AccountId account{};
+    Block ours{}, ours2{}, theirs{};
+};
+RegisterRequest buildRegisterRequest(const RemoteSecrets& secrets);
 std::optional<Credentials> parseCredentials(std::string_view text);
 
 // The console must be on and showing "Link Device".

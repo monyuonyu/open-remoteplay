@@ -108,6 +108,7 @@ class PathOpener {
 public:
     virtual ~PathOpener() = default;
     virtual std::optional<std::intptr_t> control() = 0;
+    virtual RemoteSecrets secrets() = 0;  // known by now: the console registers us anew every time
     virtual std::optional<std::intptr_t> stream() = 0;  // once the control connection is up
     virtual void stop() = 0;  // from any thread
 };
