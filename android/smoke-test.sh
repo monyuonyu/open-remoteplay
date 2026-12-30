@@ -11,7 +11,7 @@ adb root > /dev/null; sleep 3; adb wait-for-device
 adb install -r "$apk"
 adb logcat -c
 
-fail() { echo "FAILED: $1"; adb exec-out screencap -p > screens/failed.png || true; adb logcat -d | tail -60; exit 1; }
+fail() { echo "FAILED: $1"; adb exec-out screencap -p > screens/failed.png || true; adb logcat -d > log.txt; grep -E "RemotePlay|AndroidRuntime|DEBUG" log.txt | tail -40; exit 1; }
 screen() { sleep "${2:-1}"; adb exec-out screencap -p > "screens/$kind-$lang-$1.png"; }
 texts() { adb exec-out uiautomator dump /dev/tty 2>/dev/null || true; }
 # Waits for one of the texts, given as English|Japanese.
@@ -79,9 +79,7 @@ try_language() {
     # With no console there it has to give up, say why, and let one try again or leave.
     await 'The PS5 can.t be found|PS5 が見つかりません' 25
     screen 7-not-found
-    pad BUTTON_A  # the first press can go into leaving touch mode
-    sleep 1
-    if texts | grep -qE 'The PS5 can.t be found|PS5 が見つかりません'; then pad BUTTON_A; fi
+    pad BUTTON_A
     sleep 1
     if texts | grep -qE 'The PS5 can.t be found|PS5 が見つかりません'; then fail "Try again does nothing"; fi
     await 'The PS5 can.t be found|PS5 が見つかりません' 25
@@ -99,7 +97,7 @@ try_language() {
         screen "11-panel-$q" 2
     done
     # Chosen with the controller alone, and closed with it.
-    pad DPAD_RIGHT; sleep 1; pad BUTTON_A; sleep 1
+    key DPAD_RIGHT; sleep 1; pad BUTTON_A; sleep 1
     adb shell "run-as $app cat shared_prefs/console.xml" | grep -q 'name="kbps" value="30000"' || fail "the quality didn't change"
     screen 12-changed 0
     sleep 2

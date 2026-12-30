@@ -61,8 +61,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {kind: phone, api-level: 34, arch: x86_64, target: google_apis}
-          - {kind: tv, api-level: 34, arch: x86, target: android-tv}
+          - {kind: phone, api-level: 34, arch: x86_64, target: google_apis, profile: pixel_6}
+          - {kind: tv, api-level: 34, arch: x86, target: android-tv, profile: tv_1080p}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -81,6 +81,8 @@ jobs:
           api-level: ${{ matrix.api-level }}
           arch: ${{ matrix.arch }}
           target: ${{ matrix.target }}
+          profile: ${{ matrix.profile }}
+          ram-size: 3072M
           script: bash android/smoke-test.sh ${{ matrix.kind }}
       - if: always()
         uses: actions/upload-artifact@v4

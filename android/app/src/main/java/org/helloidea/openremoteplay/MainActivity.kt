@@ -23,6 +23,7 @@ import android.text.TextWatcher
 import android.util.Base64
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
@@ -148,6 +149,8 @@ class MainActivity : Activity() {
         if (at != At.HOME) go(At.HOME)
         else @Suppress("DEPRECATION") super.onBackPressed()
     }
+
+    override fun dispatchKeyEvent(event: KeyEvent) = choose(event) || super.dispatchKeyEvent(event)
 
     /** What the last page was waiting for no longer matters. */
     private fun go(to: At, message: String = "") {
@@ -326,10 +329,11 @@ class MainActivity : Activity() {
         if (!saved.contains("refresh")) to.quiet(getString(R.string.play_away), 10) { askAccount(register = false) }
         to.quiet(getString(R.string.set_up_again), if (saved.contains("refresh")) 14 else 0, Look.soft, ::begin)
         if (saved.contains("account")) to.quiet(getString(R.string.account_number), 0, Look.soft) { go(At.NUMBER) }
-        val touch = packageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)
-        if (!touch || PlayActivity.hasController()) to.note(getString(R.string.controller_hint), 13f, 8)
+        if (!hasTouch() || PlayActivity.hasController()) to.note(getString(R.string.controller_hint), 13f, 8)
         mark()
     }
+
+    private fun hasTouch() = packageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)
 
     private fun welcome(to: LinearLayout) {
         to.heading(getString(R.string.welcome), 28f)
@@ -390,7 +394,7 @@ class MainActivity : Activity() {
             }
         }
         to.field(getString(R.string.sign_in_field), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI, go)
-        if (thenRegister) to.note(getString(R.string.sign_in_number), 13f, 8)
+        if (thenRegister && !hasTouch()) to.note(getString(R.string.sign_in_number), 13f, 8)
         to.quiet(getString(R.string.go_on), 8, action = go)
         to.quiet(getString(R.string.cancel), 0, Look.soft) { go(At.HOME) }
         open.requestFocus()
