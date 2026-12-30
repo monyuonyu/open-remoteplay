@@ -117,6 +117,8 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
     private fun fail(why: String) = main.post {
         main.removeCallbacks(watch)
         panel.hide()
+        badge.animate().cancel()
+        badge.alpha = 0f
         steps.fail(why)
         // The console is told at once, so that it's free for the next try.
         if (!worker.isShutdown) worker.execute(::disconnect)
@@ -310,7 +312,11 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
         if (q.kbps < old) {
             synchronized(lock) { if (player != 0L) Native.limit(player, bitRate()) }
         } else if (bitRate() > old || began <= 2000) {
+            // The last picture stays where it is meanwhile.
             panel.hide()
+            steps.quiet = true
+            badge.translationY = belowTouchpad()
+            badge.hold(away(), "画質を切り替えています…")
             again()
         }
     }

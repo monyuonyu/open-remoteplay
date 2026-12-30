@@ -100,6 +100,9 @@ class StepsView(context: Context, private val onAgain: () -> Unit, private val o
     private val names = ArrayList<TextView>()
     private var now = -1
 
+    /** Out of sight until something goes wrong, as when only the quality changes. */
+    var quiet = false
+
     init {
         orientation = VERTICAL
         gravity = Gravity.CENTER
@@ -131,7 +134,7 @@ class StepsView(context: Context, private val onAgain: () -> Unit, private val o
         names.clear()
         now = -1
         steps.forEach(::add)
-        visibility = VISIBLE
+        visibility = if (quiet) GONE else VISIBLE
         go(0)
     }
 
@@ -184,6 +187,7 @@ class StepsView(context: Context, private val onAgain: () -> Unit, private val o
 
     /** Stays, so that one can see how far it got. */
     fun fail(why: String) {
+        quiet = false
         if (now in marks.indices) set(now, State.FAILED)
         trouble.text = why
         trouble.visibility = VISIBLE
@@ -194,6 +198,7 @@ class StepsView(context: Context, private val onAgain: () -> Unit, private val o
 
     fun finish() {
         marks.forEach { it.state = State.DONE }
+        quiet = false
         visibility = GONE
     }
 

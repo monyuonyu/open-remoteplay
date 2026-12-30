@@ -26,9 +26,15 @@ class LineBadge(context: Context) : View(context) {
         alpha = 0f
     }
 
-    fun show(away: Boolean, narrow: Boolean) {
+    fun show(away: Boolean, narrow: Boolean) =
+        put(away, narrow, (if (away) "外から" else "家の中") + if (narrow) "・回線が混んでいるので画質を下げています" else "", 3000)
+
+    /** Stays until the next one. */
+    fun hold(away: Boolean, words: String) = put(away, false, words, 0)
+
+    private fun put(away: Boolean, narrow: Boolean, words: String, ms: Long) {
         this.away = away
-        label = (if (away) "外から" else "家の中") + if (narrow) "・回線が混んでいるので画質を下げています" else ""
+        label = words
         // Amber stands for a line that has got narrow.
         line.color = if (narrow) Color.rgb(255, 200, 90) else Color.WHITE
         contentDescription = label
@@ -36,7 +42,7 @@ class LineBadge(context: Context) : View(context) {
         invalidate()
         animate().cancel()
         alpha = 1f
-        animate().alpha(0f).setStartDelay(3000).setDuration(600).start()
+        if (ms > 0) animate().alpha(0f).setStartDelay(ms).setDuration(600).start()
     }
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) =
