@@ -1,0 +1,18 @@
+name: Problem / 不具合
+description: Something doesn't work / うまく動かない
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please don't post console.json, account.json or keys. English or Japanese is fine.
+        console.json・account.json・鍵は貼らないでください。日本語でも英語でも大丈夫です。
+  - type: input
+    attributes: {label: Device and system / 機種とシステムの版}
+    validations: {required: true}
+  - type: input
+    attributes: {label: PS5 system version, wired or Wi-Fi / PS5 の版、有線か Wi-Fi か}
+  - type: textarea
+    attributes: {label: What happened / 起きたこと}
+    validations: {required: true}
+  - type: textarea
+    attributes: {label: Log / 記録, render: text}
