@@ -90,6 +90,7 @@ class StepsView(context: Context, private val onAgain: () -> Unit, private val o
         }
     }
 
+    private fun dp(v: Int) = context.dp(v)
     private val title = Look.text(context, "", 22f, bold = true)
     private val list = LinearLayout(context).apply { orientation = VERTICAL }
     private val trouble = Look.text(context, "", 15f).apply { setLineSpacing(0f, 1.2f) }
