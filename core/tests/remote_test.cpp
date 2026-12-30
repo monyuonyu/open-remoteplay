@@ -10,6 +10,7 @@
 #include "../src/ps5_tables.h"
 #include "../src/text.h"
 #include "check.h"
+#include "rp/far_path.h"
 #include "rp/session.h"
 
 using namespace rp;
@@ -362,7 +363,36 @@ static void beginning() {
     if (step != 5) std::printf("  %u 段目で終わった: %s\n", step, far.detail.c_str());
 }
 
+// The same finding of a path, with real sockets on this machine
+static void sockets() {
+    const auto a = openPathSocket(), b = openPathSocket();
+    CHECK(a && b);
+    if (!a || !b) return;
+    const Place atA{"127.0.0.1", placeAtHome(*a).port}, atB{"127.0.0.1", placeAtHome(*b).port};
+    CHECK(atA.port && atB.port && placeAtHome(*a).address.find('.') != std::string::npos);
+    const Peer pa{{1, 2}, 11}, pb{{3, 4}, 22};
+    std::atomic<bool> stop{false};
+    bool settled = false;
+    std::thread other([&] {
+        const auto path = findPath(*b, pb, pa, {{"127.0.0.1", 9}, atA}, stop);
+        CHECK(path && path->port == atA.port);
+        settled = path && settlePath(*b, pb, pa, *path, milliseconds(300), stop);
+    });
+    const auto path = findPath(*a, pa, pb, {atB, {"nonsense", 1}}, stop);
+    CHECK(path && path->port == atB.port && path->address == "127.0.0.1");
+    CHECK(path && settlePath(*a, pa, pb, *path, milliseconds(300), stop));
+    other.join();
+    CHECK(settled);
+    closePathSocket(*b);
+    stop = true;
+    const auto c = openPathSocket();
+    CHECK(c && !findPath(*c, pa, pb, {atB}, stop));
+    closePathSocket(*c);
+    closePathSocket(*a);
+}
+
 int main() {
+    sockets();
     beginning();
     paths();
     overLine(0, 1);
