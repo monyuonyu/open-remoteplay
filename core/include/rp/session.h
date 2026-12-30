@@ -35,6 +35,7 @@ struct StreamSettings {
     }
     static constexpr unsigned kLeastKbps = 2000;
     bool thrifty = false;  // look for the least that will do, starting from bitrateKbps
+    unsigned enoughKbps = 0;  // for that: what was found the last time
     unsigned dropOneIn = 0;  // for tests: ignore one stream packet in this many
 };
 

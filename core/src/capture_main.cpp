@@ -115,6 +115,7 @@ int main(int argc, char** argv) {
         s.limit(StreamSettings::kLeastKbps);
         s.bitrateKbps = static_cast<unsigned>(std::atoi(thrift));
         s.thrifty = true;
+        if (const char* const enough = std::getenv("ENOUGH")) s.enoughKbps = static_cast<unsigned>(std::atoi(enough));
     }
     if (std::getenv("LEAST")) s.limit(StreamSettings::kLeastKbps);  // as the apps do it
     if (const char* const drop = std::getenv("DROP")) s.dropOneIn = static_cast<unsigned>(std::atoi(drop));

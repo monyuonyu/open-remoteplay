@@ -185,7 +185,7 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
         if (home) show { go(1) }
         began = bitRate()
         val started = Native.start(picture.holder.surface, address, key, saved.getString("session", "")!!,
-            bitRate(), thrifty(), hardwareDecoder(), ::onEvent, paths)
+            bitRate(), thrifty(), saved.getInt("enough", 0), hardwareDecoder(), ::onEvent, paths)
         if (started == 0L) {
             fail("接続を始められませんでした")
             return
@@ -221,15 +221,13 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
     private fun thrifty(): Int {
         if (saved.getInt("kbps", 15000) != qualities[0].kbps) return 0
         val enough = saved.getInt("enough", 0)
-        return if (enough == 0) 2500 else (enough * 6 / 5).coerceIn(1200, 3500)
+        return if (enough == 0) 2500 else (enough * 23 / 20).coerceIn(1200, 3500)
     }
 
     /** What was enough goes on to the next time. Now and then a scene wants more than the console gives by itself. */
     private fun learn(line: IntArray) {
         if (saved.getInt("kbps", 15000) != qualities[0].kbps || line[3] == 0) return
-        // Slowly down, since the next scene may be another one, and up at once.
-        val old = saved.getInt("enough", line[3])
-        val new = if (line[3] > old) line[3] else old - (old - line[3]) / 20
+        val new = line[3]
         if (new != saved.getInt("enough", 0)) saved.edit().putInt("enough", new).apply()
         val at = System.nanoTime()
         if (line[4] == 0 || at - renewed < 120_000_000_000L) return

@@ -22,6 +22,10 @@ public:
     // The most the console should use from now on, in kbit/s; 0 for whatever it was
     // told at the start. It comes down by a fifth a second, and not up again soon.
     void limit(unsigned kbps) { limit_ = kbps; }
+    // Close to the least that will do, most of what's missing the console left out
+    // itself, for want of room. Told of it, it would take the line for a bad one,
+    // allow itself even less, and leave out more.
+    void keepLossesQuiet(bool quiet) { quiet_ = quiet; }
 
     uint64_t lostToReport() const { return report_; }
     double queue() const { return queue_; }  // ms spent waiting on the way
@@ -33,6 +37,7 @@ private:
     double queue_ = 0;
     uint64_t report_ = 0;
     unsigned limit_ = 0;
+    bool quiet_ = false;
     bool full_ = false;
 };
 

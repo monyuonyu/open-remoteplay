@@ -18,6 +18,9 @@ namespace rp {
 // was, for the next session to begin just above.
 class Thrift {
 public:
+    // `floor` is what was found the last time, or 0.
+    explicit Thrift(unsigned floor = 0) : enough_(floor), floor_(floor) {}
+
     // Once a second: the pictures that came and those that never did, and what
     // the console allows itself, in kbit/s.
     void update(unsigned came, unsigned lost, unsigned target);
@@ -30,7 +33,7 @@ private:
     static constexpr unsigned kPatience = 8;
     struct Second { unsigned came, lost; };
     std::deque<Second> seconds_;
-    unsigned limit_ = 0, enough_ = 0, floor_ = 0;
+    unsigned limit_ = 0, enough_, floor_;
     unsigned strained_ = 0, calm_ = 0;
 };
 

@@ -8,8 +8,10 @@ namespace {
 constexpr size_t kLooking = 5;       // seconds
 constexpr unsigned kEasy = 3, kStrained = 9;  // per cent of the pictures; a radio loses one now and then
 constexpr unsigned kHopeless = 18;   // per cent: it won't get better by itself soon
-constexpr unsigned kStep = 5;        // per cent
-constexpr unsigned kForget = 45;     // calm seconds, after which what was too little may do again
+constexpr unsigned kStep = 4;        // per cent
+// Going too low costs many seconds of stumbling, and one step lower saves but a
+// little. So it takes this many calm seconds to try a bit below what was too little.
+constexpr unsigned kForget = 180;
 constexpr unsigned kLowest = 800;
 
 }  // namespace
@@ -32,10 +34,10 @@ void Thrift::update(unsigned came, unsigned lost, unsigned target) {
         return;
     }
     strained_ = 0;
-    if (enough_ == 0 || target < enough_) enough_ = std::max(target, floor_);
+    enough_ = enough_ == 0 ? target : std::max(std::min(target, enough_), floor_);
     if (++calm_ >= kForget) {
         calm_ = 0;
-        floor_ -= floor_ / 12;
+        floor_ -= floor_ / 25;
     }
     if (seconds_.size() < kLooking) return;
     if (missing * 100 > all * kEasy) {
@@ -44,7 +46,8 @@ void Thrift::update(unsigned came, unsigned lost, unsigned target) {
     }
     const unsigned next = target - target * kStep / 100;
     if (limit_ && target > limit_) return;  // still on the way
-    limit_ = next >= std::max(floor_, kLowest) ? next : 0;
+    // The console goes past where it's told to stop, by some per cent.
+    limit_ = next >= std::max(floor_ + floor_ / 25, kLowest) ? next : 0;
     seconds_.clear();
 }
 

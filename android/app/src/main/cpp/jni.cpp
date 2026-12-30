@@ -242,7 +242,7 @@ NATIVE(jstring, register)(JNIEnv* env, jobject, jstring address, jbyteArray acco
 }
 
 NATIVE(jlong, start)(JNIEnv* env, jobject, jobject surface, jstring address, jstring key, jstring session,
-                     jint kbps, jint thrifty, jstring decoder, jobject listener, jobject paths) {
+                     jint kbps, jint thrifty, jint enough, jstring decoder, jobject listener, jobject paths) {
     Credentials c;
     c.registKey = native(env, key);
     ANativeWindow* const window = ANativeWindow_fromSurface(env, surface);
@@ -253,6 +253,7 @@ NATIVE(jlong, start)(JNIEnv* env, jobject, jobject surface, jstring address, jst
     if (thrifty > 0) {  // where to begin looking for the least that will do
         s.thrifty = true;
         s.bitrateKbps = static_cast<unsigned>(thrifty);
+        s.enoughKbps = static_cast<unsigned>(enough);
     }
     return reinterpret_cast<jlong>(new Player(env, listener, window, native(env, address), c, s,
                                               native(env, decoder),

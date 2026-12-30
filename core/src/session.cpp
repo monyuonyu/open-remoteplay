@@ -681,6 +681,7 @@ private:
                 stats_.enoughKbps = thrift_.enough();
                 stats_.stuck = thrift_.stuck();
             }
+            line_.keepLossesQuiet(settings_.thrifty);
             const unsigned asked = limitKbps, thrifty = settings_.thrifty ? thrift_.limit() : 0;
             line_.limit(asked && thrifty ? std::min(asked, thrifty) : std::max(asked, thrifty));
             line_.update(takion_.roundTrip(now), came - reported_, lost - std::min(lost, reportedLost_),
@@ -792,7 +793,7 @@ private:
     std::optional<uint16_t> nextAudio_;
     PadSender pad_;
     LineWatch line_;
-    Thrift thrift_;
+    Thrift thrift_{settings_.enoughKbps};
     uint64_t cameBefore_ = 0, lostBefore_ = 0;
     Clock::time_point nextThrift_{};
     uint64_t reported_ = 0, reportedLost_ = 0;

@@ -8,7 +8,7 @@ namespace {
 constexpr auto kRemembered = std::chrono::seconds(5);
 constexpr double kFull = 45, kClear = 20;  // ms
 constexpr unsigned kSlowDown = 10;         // per cent
-constexpr unsigned kSlowDownGently = 5;
+constexpr unsigned kSlowDownGently = 4;
 constexpr unsigned kHarmless = 3;          // per cent: it adds spare data, but doesn't slow down
 // Below 2 Mbit/s the console leaves out whole pictures. The next step down
 // from here would get there; what the radio loses needs the spare data more.
@@ -36,7 +36,7 @@ void LineWatch::update(double roundTrip, uint64_t came, uint64_t lost, unsigned 
     const bool tooMuch = limit_ > 0 && target > limit_;
     // Close to where it should get, only a little at a time.
     const auto share = !full_ && tooMuch && target < limit_ + limit_ / 4 ? kSlowDownGently : kSlowDown;
-    report_ = full_ || tooMuch ? std::max<uint64_t>(all * share / 100, 1) : lost;
+    report_ = full_ || tooMuch ? std::max<uint64_t>(all * share / 100, 1) : quiet_ ? 0 : lost;
     if (tooMuch) return;
     if (target > 0 && target < (full_ ? kLeast : kLeastLossy))
         report_ = std::min(report_, full_ ? 0 : all * kHarmless / 100);

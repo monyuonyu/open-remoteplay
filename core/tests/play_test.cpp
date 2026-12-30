@@ -368,9 +368,12 @@ static void fullLine() {
     CHECK(!w.full() && report(32, 0) == 0);
     CHECK(report(32, 30, 2100) == 30 && report(32, 30, 2000) == 3);
     w.limit(5000);  // asked for less, on a line that's fine
-    CHECK(report(32, 0, 9000) == 10 && report(32, 0, 5500) == 5 && report(32, 0, 5000) == 0);
+    CHECK(report(32, 0, 9000) == 10 && report(32, 0, 5500) == 4 && report(32, 0, 5000) == 0);
     w.limit(0);
     CHECK(report(32, 0, 9000) == 0);
+    w.keepLossesQuiet(true);
+    CHECK(report(32, 20, 1800) == 0);
+    w.keepLossesQuiet(false);
     // On a longer way for good, that becomes the measure after a while
     for (int i = 0; i < 30; ++i) report(120, 0);
     CHECK(!w.full() && w.queue() == 0);
@@ -412,6 +415,17 @@ static void leastData() {
         e.obey(t.limit());
     }
     CHECK(waited >= 8 && waited < 14 && t.limit() == 0 && t.enough() > e.target);
+    // The next session doesn't go where this one stumbled
+    Thrift again(1600);
+    Encoder f{1900};
+    unsigned missed = 0;
+    for (int i = 0; i < 170; ++i) {
+        f.second(.5);
+        missed += f.lost;
+        again.update(f.came, f.lost, static_cast<unsigned>(f.target));
+        f.obey(again.limit());
+    }
+    CHECK(missed == 0 && f.target > 1550 && f.target < 1900 && again.enough() == 1600);
     // What a radio loses now and then doesn't make it ask for more
     Thrift r;
     for (int i = 0; i < 60; ++i) r.update(i % 3 ? 30 : 29, i % 3 == 0, 2500);
