@@ -220,7 +220,9 @@ smaller packets make for smaller spare ones. The limit seems to include those, s
 | 400 bytes, 1.3 Mbps | 401 | – | 170 | – | 2 |
 
 (In kbit/s, in a calm scene, over 8 to 24 seconds; the shorter ones read a little low, for the silence at the
-start.) The console refused packets of 300 bytes. Asking for other sound or for 15 fps changed nothing.
+start.) The console refused packets of 300 bytes. Asking for other sound changed nothing. 1.7 Mbps is only
+enough for a calm scene: in actual play it fell to 21–27 fps and stood still for 0.2 to 0.4 seconds now and then,
+so the apps use 2 Mbps.
 
 ## Further reading
 
