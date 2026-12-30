@@ -7,7 +7,7 @@ app=org.helloidea.openremoteplay
 kind=${1:-phone}
 apk=${APK:-android/app/build/outputs/apk/debug/app-debug.apk}
 mkdir -p screens
-adb root > /dev/null; sleep 3; adb wait-for-device
+adb root > /dev/null || true; sleep 3; adb wait-for-device  # for Chrome's settings; a TV refuses
 adb install -r "$apk"
 # Its explanation of full screens would cover them.
 adb shell settings put secure immersive_mode_confirmations confirmed
