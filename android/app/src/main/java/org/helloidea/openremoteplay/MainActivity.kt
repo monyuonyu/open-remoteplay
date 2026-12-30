@@ -6,35 +6,49 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
-import android.graphics.Color
+import android.content.res.Configuration
 import android.os.Bundle
 import android.text.InputType
 import android.util.Base64
 import android.view.Gravity
-import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import kotlin.concurrent.thread
+import kotlin.math.min
+import org.helloidea.openremoteplay.Look.dp
 
 val Context.saved: SharedPreferences get() = getSharedPreferences("console", Context.MODE_PRIVATE)
+
+/** What a picture may cost, and how that's put. */
+private class Quality(val kbps: Int, val name: String, val detail: String)
+
+private val qualities = listOf(
+    Quality(2000, "最小", "2 Mbps まで・30コマ。通信量を気にするとき"),
+    Quality(8000, "節約", "8 Mbps まで・60コマ"),
+    Quality(15000, "標準", "15 Mbps まで・60コマ"),
+    Quality(30000, "高画質", "30 Mbps まで・60コマ。家の中向き"),
+)
 
 class MainActivity : Activity() {
     private lateinit var page: LinearLayout
     private lateinit var status: TextView
+    private var message = ""
+    private var visit = 0  // so that an answer from before doesn't change a newer page
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            val space = (24 * resources.displayMetrics.density).toInt()
-            setPadding(space, space, space, space)
+            setPadding(dp(24), dp(20), dp(24), dp(20))
         }
+        window.setBackgroundDrawable(Look.Backdrop())
         setContentView(ScrollView(this).apply {
             isFillViewport = true
             fitsSystemWindows = true
+            isVerticalScrollBarEnabled = false
             addView(page)
         })
     }
@@ -51,30 +65,136 @@ class MainActivity : Activity() {
         intent.removeExtra("message")
     }
 
-    private fun showHome(message: String) {
+    private fun showHome(text: String) {
+        message = text
+        ++visit
         page.removeAllViews()
-        page.addView(TextView(this).apply { text = "PS5 リモートプレイ"; textSize = 28f; setTextColor(Color.WHITE); gravity = Gravity.CENTER })
-        status = TextView(this).apply { text = message; textSize = 16f; gravity = Gravity.CENTER; setPadding(0, 24, 0, 24) }
-        page.addView(status)
-        if (saved.contains("session")) {
-            choice("${saved.getString("name", "PS5")} で遊ぶ") { startActivity(Intent(this, PlayActivity::class.java)) }
-                .requestFocus()
-            val rates = listOf(2000 to "最小（2 Mbps まで・30コマ）", 8000 to "通信量を抑える（8 Mbps まで）", 15000 to "標準（15 Mbps まで）", 30000 to "高画質・低遅延（30 Mbps まで）")
-            val now = rates.indexOfFirst { it.first == saved.getInt("kbps", 15000) }
-            choice("画質：${rates[now].second}") {
-                saved.edit().putInt("kbps", rates[(now + 1) % rates.size].first).apply()
-                showHome("")
-            }
+        val wide = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val card = LinearLayout(this).apply {
+            orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+            background = Look.card(this@MainActivity)
+            setPadding(dp(28), dp(26), dp(28), dp(26))
+            // The rings and the growing of what a remote control is on need room.
+            clipChildren = false
+            clipToPadding = false
         }
-        choice("PS5 を登録する") { if (saved.contains("account")) findConsoles() else askAccount() }
+        page.clipChildren = false
+        page.addView(card, LinearLayout.LayoutParams(min(dp(if (wide) 760 else 420), resources.displayMetrics.widthPixels - dp(48)), -2))
+        if (saved.contains("session")) {
+            val left = column()
+            console(left)
+            val right = column()
+            quality(right)
+            if (wide) {
+                card.addView(left, LinearLayout.LayoutParams(0, -2, 1f))
+                card.addView(right, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(32) })
+            } else {
+                card.addView(left, LinearLayout.LayoutParams(-1, -2))
+                card.addView(right, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(26) })
+            }
+        } else {
+            val first = column()
+            welcome(first)
+            card.addView(first, LinearLayout.LayoutParams(-1, -2))
+        }
+        status = Look.text(this, message, 15f, Look.soft).apply { gravity = Gravity.CENTER }
+        page.addView(status, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) })
     }
 
-    private fun choice(label: String, action: () -> Unit) = Button(this).apply {
-        text = label
-        isAllCaps = false
-        setOnClickListener { action() }
-        page.addView(this, LinearLayout.LayoutParams((340 * resources.displayMetrics.density).toInt(), -2))
+    private fun column() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        clipChildren = false
     }
+
+    private fun console(to: LinearLayout) {
+        to.addView(Look.text(this, saved.getString("name", "PS5")!!, 30f, bold = true))
+        val state = Look.text(this, "", 15f, Look.soft).apply { compoundDrawablePadding = dp(8) }
+        to.addView(state, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
+        val play = Look.button(this, "遊ぶ", 19f, Look.primary(this)) { startActivity(Intent(this, PlayActivity::class.java)) }.apply {
+            // Together in the middle: the icon belongs to the word.
+            gravity = Gravity.CENTER_VERTICAL
+            setCompoundDrawablesRelativeWithIntrinsicBounds(Look.Play(dp(18)), null, null, null)
+            compoundDrawablePadding = dp(10)
+            contentDescription = "${saved.getString("name", "PS5")} で遊ぶ"
+            addOnLayoutChangeListener { v, l, _, r, _, _, _, _, _ ->
+                val inside = paint.measureText("遊ぶ") + dp(28)
+                val side = ((r - l - inside) / 2).toInt()
+                if (v.paddingStart != side) v.post { v.setPaddingRelative(side, 0, 0, 0) }
+            }
+        }
+        to.addView(play, LinearLayout.LayoutParams(-1, dp(60)).apply { topMargin = dp(22) })
+        play.requestFocus()
+        look(state)
+    }
+
+    /** Asks around whether the console is on, without waking it. */
+    private fun look(state: TextView) {
+        fun say(colour: Int, words: String) {
+            state.text = words
+            state.setCompoundDrawablesRelativeWithIntrinsicBounds(Look.Dot(dp(9), colour), null, null, null)
+        }
+        say(Look.missing, "確かめています…")
+        val now = visit
+        val id = saved.getString("id", "")
+        val address = saved.getString("address", "")!!
+        thread {
+            val found = Native.search(address, 700).map(::Found).firstOrNull { it.id == id }
+                ?: Native.search("", 2000).map(::Found).firstOrNull { it.id == id }
+            runOnUiThread {
+                if (isDestroyed || now != visit) return@runOnUiThread
+                when {
+                    found == null -> say(Look.missing, "家の中に見つかりません")
+                    found.awake -> say(Look.good, "起動中")
+                    else -> say(Look.asleep, "スタンバイ・遊ぶと起こします")
+                }
+            }
+        }
+    }
+
+    private fun quality(to: LinearLayout) {
+        to.addView(Look.text(this, "画質", 15f, Look.soft))
+        val track = LinearLayout(this).apply {
+            background = Look.track(this@MainActivity)
+            setPadding(dp(3), dp(3), dp(3), dp(3))
+            clipChildren = false
+        }
+        val detail = Look.text(this, "", 13f, Look.soft)
+        val buttons = ArrayList<TextView>()
+        fun mark() {
+            val now = qualities.firstOrNull { it.kbps == saved.getInt("kbps", 15000) } ?: qualities[2]
+            detail.text = now.detail
+            qualities.forEachIndexed { i, q ->
+                buttons[i].background = Look.segment(this, q === now)
+                buttons[i].setTextColor(if (q === now) Look.ink else Look.soft)
+                buttons[i].isSelected = q === now
+            }
+        }
+        for (q in qualities) {
+            val b = Look.button(this, q.name, 15f, Look.segment(this, false)) {
+                saved.edit().putInt("kbps", q.kbps).apply()
+                mark()
+            }.apply { maxLines = 1 }
+            buttons += b
+            track.addView(b, LinearLayout.LayoutParams(0, dp(44), 1f))
+        }
+        to.addView(track, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        to.addView(detail, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        to.addView(Look.button(this, "PS5 を登録し直す", 14f, Look.quiet(this), ::begin).apply { setTextColor(Look.soft) },
+            LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(14) })
+        mark()
+    }
+
+    private fun welcome(to: LinearLayout) {
+        to.addView(Look.text(this, "PS5 を、この画面で。", 28f, bold = true))
+        to.addView(Look.text(this, "はじめに、家の PS5 を登録します。PS5 の電源を入れて、同じ Wi-Fi につないでください。", 15f, Look.soft).apply {
+            setLineSpacing(0f, 1.25f)
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        val go = Look.button(this, "PS5 を登録する", 18f, Look.primary(this), ::begin)
+        to.addView(go, LinearLayout.LayoutParams(-1, dp(60)).apply { topMargin = dp(24) })
+        go.requestFocus()
+    }
+
+    private fun begin() = if (saved.contains("account")) findConsoles() else askAccount()
 
     private fun <T> work(message: String, job: () -> T, done: (T) -> Unit) {
         status.text = message
