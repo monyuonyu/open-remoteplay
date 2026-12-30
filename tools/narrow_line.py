@@ -16,6 +16,7 @@ a.add_argument("--jitter", type=float, default=0, help="片道に足す揺れの
 a.add_argument("--loss", type=float, default=0, help="%%")
 a.add_argument("--queue", type=float, default=200)
 a.add_argument("--outage", default="")
+a.add_argument("--mtu", type=int, default=0, help="IP の荷物がこれより大きければ捨てる（VPN など）")
 a.add_argument("--plan", default="")
 o = a.parse_args()
 random.seed(1)
@@ -32,11 +33,16 @@ class Line:
         self.free = self.last = 0.0
         self.came = self.passed = self.dropped = 0
         self.wait = 0.0
+        self.largest = 0
 
     def when(self, size, udp=True):
         now = time.monotonic()
         rate = o.down if self.name == "down" else o.up
         self.came += size
+        self.largest = max(self.largest, size)
+        if udp and o.mtu and size > o.mtu:
+            self.dropped += 1
+            return None
         start = max(now, self.free, stopped)
         if every and (now - begin) % every > every - gap and now - begin > gap:
             start = max(start, now + every - (now - begin) % every)
@@ -147,7 +153,7 @@ async def main():
         await asyncio.sleep(1)
         if down.came:
             print(f"{time.time() % 1000:6.1f} 来た {down.came * 8e-6:5.1f} 通した {down.passed * 8e-6:5.1f} Mbps"
-                  f"  待ち最大 {down.wait * 1000:4.0f} ms  捨てた {down.dropped:4d}  上り {up.passed * 8e-3:4.0f} kbps",
+                  f"  待ち最大 {down.wait * 1000:4.0f} ms  捨てた {down.dropped:4d}  上り {up.passed * 8e-3:4.0f} kbps  最大 {down.largest} バイト",
                   file=sys.stderr, flush=True)
         for line in (down, up):
             line.came = line.passed = line.dropped = 0

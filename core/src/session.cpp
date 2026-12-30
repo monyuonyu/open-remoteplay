@@ -60,7 +60,7 @@ std::string launchSpec(const StreamSettings& s, const Block& handshakeKey) {
     char stream[256];
     std::snprintf(stream, sizeof stream,
                   R"("streamResolutions":[{"resolution":{"width":%u,"height":%u},"maxFps":%u,"score":10}],)"
-                  R"("network":{"bwKbpsSent":%u,"bwLoss":0.001000,"mtu":1454,"rtt":1,"ports":[53,2053]},)",
+                  R"("network":{"bwKbpsSent":%u,"bwLoss":0.001000,"mtu":1280,"rtt":1,"ports":[53,2053]},)",
                   s.width, s.height, s.fps, s.bitrateKbps);
     return std::string(R"({"sessionId":"sessionId4321",)") + stream +
            R"("slotId":1,"appSpecification":{"minFps":30,"minBandwidth":0,"extTitleId":"ps3",)"
