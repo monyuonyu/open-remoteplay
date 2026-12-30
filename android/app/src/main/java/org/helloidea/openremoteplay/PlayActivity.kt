@@ -56,7 +56,7 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
             addView(status, FrameLayout.LayoutParams(-1, -1))
             addView(controls, FrameLayout.LayoutParams(-1, -1))
             val gap = (12 * resources.displayMetrics.density).toInt()
-            addView(badge, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply { setMargins(gap, gap, gap, gap) })
+            addView(badge, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = gap })
             // While they're hidden, a touch brings them back.
             setOnTouchListener { v, e ->
                 if (e.actionMasked == MotionEvent.ACTION_UP) v.performClick()
@@ -190,6 +190,8 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
     /** Only for a moment, and when there's something to say: a game needs its whole picture. */
     private fun showLine() {
         val line = synchronized(lock) { if (player == 0L) null else Native.line(player) } ?: return
+        // In the middle at the top, or below the touchpad while that's drawn there.
+        badge.translationY = if (controls.visibility == View.VISIBLE) min(controls.height.toFloat(), controls.width / 1.9f) * .2f else 0f
         badge.show(away(), narrow(line))
     }
 

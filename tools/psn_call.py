@@ -142,7 +142,7 @@ class Room:
     """部屋の中での伝言。"""
     def __init__(self, token, session, account, duid, notices, web):
         self.token, self.session, self.account, self.duid, self.notices, self.web = token, session, account, duid, notices, web
-        self.waiting = []
+        self.waiting, self.used = [], set()
         self.name, self.number = secrets.token_bytes(20), secrets.randbelow(0x7fff) + 1  # 2本目の道でも同じものを名乗る
 
     def read(self, notice):
@@ -152,6 +152,18 @@ class Room:
         body = notice["body"]["data"]["sessionMessage"]["payload"].split("body=", 1)[1]
         body = json.loads(re.sub(r'"localPeerAddr":(?=[,}])', '"localPeerAddr":{}', body))  # 空のとき値が無い
         self.waiting.append((body["action"], body["reqId"], body.get("connRequest") or {}))
+
+    def new_offer(self):
+        """まだ使っていない申し出。PS5 は同じものを何度も送ってくるので、使ったものは受け取ったとだけ答える。"""
+        while m := self.take("OFFER"):
+            mark = (m[2]["sid"], tuple(sorted((c["addr"], c["port"]) for c in m[2]["candidate"])))
+            if mark not in self.used:
+                self.used.add(mark)
+                say(f"新しい申し出 {m[1]}（{len(self.used)} 本目）")
+                return m
+            say(f"前と同じ申し出 {m[1]}")
+            self.send("RESULT", m[1], {})
+        return None
 
     def take(self, action):
         for i, m in enumerate(self.waiting):
@@ -264,11 +276,11 @@ def play(room, first, second, at, secret, seconds):
         if not select.select([app.stdout], [], [], 0)[0] or app.stdout.readline().strip() != "stream":
             continue
         say("本体が2本目の道を頼みました")
-        offer, end = room.take("OFFER"), time.monotonic() + 20
+        offer, end = room.new_offer(), time.monotonic() + 20
         while not offer and time.monotonic() < end:
             if n := room.notices.next(time.monotonic() + .1):
                 room.read(n)
-            offer = room.take("OFFER")
+            offer = room.new_offer()
         place, _ = open_path(room, offer, second, 3) if offer else (None, None)
         if place:
             second.connect(place)
@@ -374,7 +386,7 @@ def call(token, duid, notices, web=WEB, seconds=0):
             elif kind.endswith("rps:customData1:updated"):
                 key = base64.b64decode(base64.b64decode(data["customData1"]))[:16]
             inbox.read(n)
-            if not offer and (offer := inbox.take("OFFER")):
+            if not offer and (offer := inbox.new_offer()):
                 say("PS5 の番地の候補: " + "、".join(c["type"] for c in offer[2]["candidate"]))
         if not (joined and key and offer):
             return False
