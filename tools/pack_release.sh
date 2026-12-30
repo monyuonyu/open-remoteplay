@@ -19,8 +19,8 @@ computer windows-x64 open-remoteplay-Windows zip
 computer macos-arm64 open-remoteplay-macOS zip
 computer linux-x64 open-remoteplay-Linux tar
 cp "$made"/open-remoteplay-ios/*.ipa "$out/$name-ios-unsigned.ipa"
-apk=$(ls "$made"/open-remoteplay-android/*.apk 2>/dev/null || true)
-if [ -n "$apk" ]; then cp "$apk" "$out/$name-android.apk"
+apk=$made/open-remoteplay-android-release/app-release.apk
+if [ -f "$apk" ]; then cp "$apk" "$out/$name-android.apk"
 else echo "署名した APK がない（鍵が登録されていない）ので、Android は入れない" >&2; fi
 (cd "$out" && sha256sum "$name"-* > SHA256SUMS)
 ls -l "$out"
