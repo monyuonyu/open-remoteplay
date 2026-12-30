@@ -567,7 +567,7 @@ private:
     }
 
     void onFrame(AssembledFrame&& f) {
-        if (f.profile >= profiles_.size()) return;
+        if (f.profile >= profiles_.size()) return waitForKeyframe("a picture came before its description");
         if (profile_ != f.profile) {
             profile_ = f.profile;
             const auto& p = profiles_[f.profile];
@@ -594,7 +594,7 @@ private:
             };
             if (!repair_.repair(f.data, decoded)) {
                 ++stats_.skipped;
-                return;
+                return waitForKeyframe("a picture came without what it's built on");
             }
         }
         if (!listener_.onVideoFrame({f.data.data(), f.data.size(), key, f.firstPacket}))
@@ -620,6 +620,16 @@ private:
         damaged_ = true;
         if (!frozen_) nextKeyframeRequest_ = Clock::now() + (narrow() ? kKeyframePatienceNarrow : kKeyframePatience);
         frozen_ = true;
+    }
+
+    // For when nothing was known to be lost, as at the start: without this
+    // everything would go on being built on a picture that never was here.
+    void waitForKeyframe(const char* why) {
+        damaged_ = true;
+        if (frozen_) return;
+        frozen_ = true;
+        nextKeyframeRequest_ = Clock::now() + (shown_.empty() ? milliseconds(0) : kKeyframePatience);
+        listener_.onLog(why);
     }
 
     bool narrow() const {
@@ -793,7 +803,7 @@ private:
     VideoAssembler assembler_;
     PictureRepair repair_;
     std::deque<uint16_t> shown_;  // the latest pictures that were decoded
-    bool damaged_ = false;        // some recent ones weren't
+    bool damaged_ = true;         // some recent ones weren't, or there are none yet
     bool frozen_ = false;         // and nothing has been shown since
     Clock::time_point nextKeyframeRequest_{};
     std::optional<uint16_t> nextAudio_;

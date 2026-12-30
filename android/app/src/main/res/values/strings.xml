@@ -20,7 +20,7 @@
     <string name="quality_least_detail">Keeps finding the least data that still plays</string>
     <string name="quality_saver_detail">Up to 8 Mbps</string>
     <string name="quality_standard_detail">Up to 15 Mbps</string>
-    <string name="quality_high_detail">Up to 50 Mbps, for playing at home</string>
+    <string name="quality_high_detail">The best picture, the soonest. For playing at home</string>
     <string name="play_away">Play away from home, too</string>
     <string name="set_up_again">Set up again</string>
     <string name="controller_hint">While playing, with a controller:\nL1 + R1 + CREATE for the quality\nL1 + R1 + OPTIONS to stop</string>

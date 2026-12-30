@@ -114,6 +114,23 @@ struct Feed {
 };
 
 static void assembling() {
+    {   // The first keyframe of a fast stream has more units than can be repaired
+        VideoAssembler a;
+        size_t got = 0, lost = 0;
+        a.onFrame = [&](AssembledFrame&& f) { got = f.data.size(); };
+        a.onLost = [&](uint16_t, uint16_t) { ++lost; };
+        const Bytes d(1200);
+        const auto send = [&](uint16_t frame, unsigned units, unsigned missing) {
+            for (unsigned i = 0; i < units; ++i)
+                if (i != missing) a.push({frame, i, units, 30, 0, d.data(), d.size()}, Clock::time_point{});
+        };
+        send(0, 430, 430);
+        CHECK(got == 400 * 1198 && lost == 0);
+        send(1, 430, 5);
+        a.push({2, 0, 1, 0, 0, d.data(), d.size()}, Clock::time_point{});
+        a.push({3, 0, 1, 0, 0, d.data(), d.size()}, Clock::time_point{} + milliseconds(20));
+        CHECK(lost == 1);
+    }
     {   // In order, and across the wrap of the index
         Feed f;
         for (int i = 65533; i < 65540; ++i) f.whole(static_cast<uint16_t>(i));

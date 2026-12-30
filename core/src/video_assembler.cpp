@@ -11,7 +11,7 @@ namespace {
 // Packets that arrive out of order do so within a few milliseconds.
 constexpr auto kPatience = std::chrono::milliseconds(8);
 constexpr size_t kMaxPending = 4;
-constexpr size_t kMaxUnits = 256;
+constexpr size_t kMaxUnits = 2048;  // as many as a packet can say; the first keyframe of a fast stream has hundreds
 constexpr size_t kMaxUnitSize = 1500;
 constexpr int kMaxJump = 1000;
 
