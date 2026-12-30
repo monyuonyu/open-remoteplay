@@ -19,7 +19,6 @@ import android.view.SurfaceView
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
-import android.widget.TextView
 import java.io.IOException
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
@@ -31,7 +30,7 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
     // Everything slow happens here, one thing after another.
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
-    private lateinit var status: TextView
+    private lateinit var steps: StepsView
     private lateinit var picture: SurfaceView
     private lateinit var controls: TouchControls
     private lateinit var badge: LineBadge
@@ -53,12 +52,12 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
         showControls(!hasController())
         getSystemService(InputManager::class.java).registerInputDeviceListener(devices, main)
         badge = LineBadge(this)
-        status = TextView(this).apply { textSize = 20f; gravity = Gravity.CENTER }
+        steps = StepsView(this, ::again) { leave("") }
         setContentView(FrameLayout(this).apply {
             addView(picture, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
-            addView(status, FrameLayout.LayoutParams(-1, -1))
             addView(controls, FrameLayout.LayoutParams(-1, -1))
             val gap = (12 * resources.displayMetrics.density).toInt()
+            addView(steps, FrameLayout.LayoutParams(-1, -1))
             addView(badge, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = gap })
             // While they're hidden, a touch brings them back.
             setOnTouchListener { v, e ->
@@ -109,7 +108,22 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
         worker.shutdown()
     }
 
-    private fun say(text: String) = main.post { status.text = text }
+    private fun show(change: StepsView.() -> Unit) = main.post { if (!isFinishing) steps.change() }
+
+    private fun fail(why: String) = main.post {
+        main.removeCallbacks(watch)
+        steps.fail(why)
+        // The console is told at once, so that it's free for the next try.
+        if (!worker.isShutdown) worker.execute(::disconnect)
+    }
+
+    private fun again() {
+        retries = 0
+        worker.execute {
+            disconnect()
+            connect()
+        }
+    }
 
     private fun leave(message: String) = main.post {
         if (isFinishing) return@post
@@ -123,7 +137,7 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
         val key = saved.getString("key", "")!!
         val id = saved.getString("id", "")
         var address = saved.getString("address", "")!!
-        say("PS5 を探しています…")
+        show { begin("PS5 につないでいます", listOf("家の中で PS5 を探す", "接続する", "映像を受け取る")) }
         var woken = false
         val end = System.nanoTime() + 60_000_000_000L
         // On a mobile network alone there's no use in looking around at home.
@@ -141,7 +155,7 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
                 break
             }
             if (c != null) {
-                say("PS5 を起こしています…")
+                show { go(0, "PS5 を起こす") }
                 Native.wake(address, key)
                 woken = true
             }
@@ -149,22 +163,22 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
         }
         if (!wanted) return
         if (!home && !saved.contains("refresh")) {
-            leave("PS5 が見つかりません")
+            fail("PS5 が見つかりません。電源と Wi-Fi を確かめてください。")
             return
         }
         if (home && woken) Thread.sleep(2000)
         val paths = if (home) null else try {
             callFromAfar()
         } catch (e: Exception) {
-            leave(e.message ?: "PSN につながりません")
+            fail(e.message ?: "PSN につながりません")
             return
         }
         far = paths
-        if (home) say("接続しています…")
+        if (home) show { go(1) }
         val started = Native.start(picture.holder.surface, address, key, saved.getString("session", "")!!,
             bitRate(), hardwareDecoder(), ::onEvent, paths)
         if (started == 0L) {
-            leave("接続を始められませんでした")
+            fail("接続を始められませんでした")
             return
         }
         synchronized(lock) { player = started }
@@ -172,7 +186,10 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
 
     /** The console isn't here: PSN introduces us to it, and then the two talk directly. */
     private fun callFromAfar(): Psn.Call {
-        say("外からつないでいます…")
+        show {
+            instead("外から PS5 につないでいます", "家の中にはいません",
+                listOf("PSN にサインインする", "PS5 を呼び出す", "操作の道を開ける", "映像の道を開ける", "映像を受け取る"))
+        }
         val (token, refresh) = Account.renew(saved.getString("refresh", "")!!)
         if (refresh != saved.getString("refresh", "")) saved.edit().putString("refresh", refresh).apply()
         val name = saved.getString("name", "")
@@ -181,7 +198,7 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
             .ifEmpty { Psn.consoles(token) }
         val console = known.firstOrNull { it.first == name } ?: known.singleOrNull()
             ?: throw IOException("PSN に、この PS5 が見つかりません")
-        return Psn.Call(this, token, console.second, ::say)
+        return Psn.Call(this, token, console.second) { step -> show { go(1 + step.ordinal) } }
     }
 
     private fun canBeAtHome(): Boolean {
@@ -210,9 +227,9 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
         if (what == Native.RUMBLE) return rumble(detail.toInt())
         main.post {
             when {
-                what == Native.PLAYING -> { status.text = ""; retries = 0; showLine(); watchLine() }
+                what == Native.PLAYING -> { steps.finish(); retries = 0; showLine(); watchLine() }
+                what == Native.CONNECTED -> steps.go(if (far == null) 2 else 5)
                 what == Native.RETRY && retries++ < 12 -> {
-                    status.text = "つなぎ直しています…"
                     main.removeCallbacks(watch)
                     if (!worker.isShutdown) worker.execute {
                         disconnect()
@@ -220,7 +237,7 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
                         connect()
                     }
                 }
-                else -> leave(far?.trouble ?: detail)
+                else -> fail(far?.trouble ?: detail)
             }
         }
     }
@@ -357,6 +374,7 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
             source and InputDevice.SOURCE_JOYSTICK == InputDevice.SOURCE_JOYSTICK
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (steps.failed && event.keyCode != KeyEvent.KEYCODE_BACK) return super.dispatchKeyEvent(event)
         val button = BUTTONS[event.keyCode]
         if (button == null || !isController(event.source) && !(event.device?.sources?.let(::isController) ?: false)) {
             if (event.keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) leave("")
@@ -380,7 +398,7 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
         d.getMotionRange(MotionEvent.AXIS_LTRIGGER) != null || d.getMotionRange(MotionEvent.AXIS_BRAKE) != null
 
     override fun dispatchGenericMotionEvent(e: MotionEvent): Boolean {
-        if (e.source and InputDevice.SOURCE_JOYSTICK != InputDevice.SOURCE_JOYSTICK || e.action != MotionEvent.ACTION_MOVE)
+        if (steps.failed || e.source and InputDevice.SOURCE_JOYSTICK != InputDevice.SOURCE_JOYSTICK || e.action != MotionEvent.ACTION_MOVE)
             return super.dispatchGenericMotionEvent(e)
         // Resting sticks still send a little: only a real push counts as using it.
         if (AXES.any { abs(e.getAxisValue(it)) > .4f }) useController(e.device)

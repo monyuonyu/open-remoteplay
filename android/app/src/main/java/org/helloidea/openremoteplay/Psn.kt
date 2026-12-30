@@ -168,9 +168,11 @@ object Psn {
         }
     }
 
+    enum class Step { SIGN_IN, CALL, CONTROL_PATH, STREAM_PATH }
+
     /** Calls the console into a room at PSN, and opens the two paths that a session asks for. */
     class Call(private val context: Context, private val token: String, private val console: String,
-               private val say: (String) -> Unit) : Native.Paths {
+               private val step: (Step) -> Unit) : Native.Paths {
         private class Message(val action: String, val number: Int, val request: JSONObject)
         private class Offer(val number: Int, val name: ByteArray, val id: Int, val places: List<JSONObject>)
 
@@ -200,7 +202,7 @@ object Psn {
         override fun control(): Long = telling(::call)
 
         private fun call(): Long {
-            say("PSN で PS5 を呼んでいます…")
+            step(Step.CALL)
             val me = JSONObject().put("accountId", "me").put("deviceUniqueId", "me").put("platform", "me")
                 .put("pushContexts", JSONArray().put(JSONObject().put("pushContextId", UUID.randomUUID().toString())))
             val made = fetch("$WEB/sessionManager/v1/remotePlaySessions", token, JSONObject().put("remotePlaySessions",
@@ -304,7 +306,7 @@ object Psn {
                 .put("platform", "REMOTE_PLAY")).put("localHashedId", name)
 
         private fun open(offer: Offer): Long {
-            say("PS5 への道を開けています…")
+            step(if (used.size < 2) Step.CONTROL_PATH else Step.STREAM_PATH)
             val socket = Native.openSocket()
             if (socket < 0) return -1
             try {
@@ -317,6 +319,12 @@ object Psn {
                     outside.joinToString(" ") { (it.substringAfter(':').toInt() - own).toString() }.ifEmpty { "none" })
                 send("OFFER", ++sent, request(offer, 2, outside.mapIndexed { i, at -> place(if (i == 0) "STATIC" else "STUN", at) } +
                     place("LOCAL", home), base64(name)))
+                // A knock that comes before the console has knocked itself can make the router
+                // at its home give it another port than the one it told us.
+                val asked = sent
+                val heard = wait(5) { messages.removeAll { it.action == "RESULT" && it.number == asked } }
+                Thread.sleep(400)
+                Log.i("RemotePlay", "path ${used.size}: the console ${if (heard) "has" else "may not have"} our addresses")
                 val began = System.nanoTime()
                 val path = Native.findPath(socket, name, number, offer.name, offer.id,
                     offer.places.map { "${it.getString("addr")}:${it.getInt("port")}" }.toTypedArray())

@@ -14,6 +14,7 @@ object Native {
     const val ENDED = 1
     const val RETRY = 2
     const val RUMBLE = 3
+    const val CONNECTED = 4  // all but the picture
 
     external fun search(address: String, ms: Int): Array<String>
     external fun wake(address: String, key: String)

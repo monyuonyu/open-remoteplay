@@ -69,6 +69,7 @@ struct Player : SessionListener {
     bool onVideoFrame(const VideoFrame& f) override { return video && video->submit(f); }
     void onAudioFormat(const AudioFormat& f) override { audio = std::make_unique<AudioOutput>(f); }
     void onAudioPacket(const uint8_t* p, size_t n) override { if (audio) audio->submit(p, n); }
+    void onConnected() override { tell(4, {}); }
     void onRumble(uint8_t low, uint8_t high) override { tell(3, std::to_string(std::max(low, high))); }
     void onLog(const std::string& s) override { RP_LOG("%s", s.c_str()); }
     void onEnded(Ending e, const std::string& detail) override {
