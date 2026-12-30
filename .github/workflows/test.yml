@@ -1,7 +1,14 @@
 name: Test
 on:
   push:
+    paths: ["core/**", "third_party/**", ".github/workflows/test.yml"]
   pull_request:
+    paths: ["core/**", "third_party/**", ".github/workflows/test.yml"]
+  workflow_dispatch:
+# Only the latest version of a branch is worth a machine.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:

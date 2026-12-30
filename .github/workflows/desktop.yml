@@ -1,7 +1,14 @@
 name: Desktop
 on:
   push:
+    paths: ["core/**", "desktop/**", "third_party/**", ".github/workflows/desktop.yml"]
   pull_request:
+    paths: ["core/**", "desktop/**", "third_party/**", ".github/workflows/desktop.yml"]
+  workflow_dispatch:
+# Only the latest version of a branch is worth a machine.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:

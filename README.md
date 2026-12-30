@@ -13,8 +13,8 @@ started on **Fire TV sticks with Vega OS**, where Android apps don't run.
 - Keeps 60 frames a second with one packet in twelve lost
 - Bluetooth controllers, sound, waking the console from rest mode (untested)
 
-Not there yet: rumble, touchpad swipes, motion controls, playing from outside
-the home, PS4.
+Not there yet: rumble on the Fire TV, motion controls, HDR, PS4. On the Fire TV,
+hold the touchpad button and move the right stick to swipe.
 
 | Platform | State |
 |---|---|
@@ -22,7 +22,7 @@ the home, PS4.
 | Linux | streams, decoded by the graphics hardware (VAAPI); little tested |
 | Windows, macOS | builds; not run against a console yet |
 | Android, Fire OS 7 and later | builds; not run yet |
-| iOS | planned |
+| iOS | opens on the simulator; no signed build, not run on a device |
 
 ## How it's built
 
