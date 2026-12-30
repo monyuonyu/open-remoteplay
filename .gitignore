@@ -10,3 +10,4 @@ docs/*.local.md
 app/buildinfo.json
 tv.local
 __pycache__/
+app/generated/
