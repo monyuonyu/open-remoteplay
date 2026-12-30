@@ -28,7 +28,7 @@ jobs:
         shell: bash
         run: |
           # The LGPL build of FFmpeg, as libraries to link with and DLLs to go along.
-          name=ffmpeg-n7.1-latest-win64-lgpl-shared-7.1
+          name=ffmpeg-n9.1-latest-win64-lgpl-shared-9.1
           curl -fsSL -o ffmpeg.zip "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/$name.zip"
           7z x -bso0 ffmpeg.zip && mv "$name" ffmpeg
       - if: runner.os != 'Windows'
