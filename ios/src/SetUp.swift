@@ -21,7 +21,7 @@ struct SetUp: View {
                 if signsIn { account } else { console }
                 if !trouble.isEmpty { Section { Text(trouble).foregroundColor(Look.bad) } }
             }
-            .disabled(!busy.isEmpty)
+            .textCase(nil).disabled(!busy.isEmpty)
             .navigationTitle(signsIn ? say("PSN account") : say("Set up a PS5")).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(say("Cancel")) { done("") } } }
         }
