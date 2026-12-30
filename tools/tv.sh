@@ -24,6 +24,7 @@ for step in "$@"; do
             ;;
         app)
             (cd app && npx tsc --noEmit)
+            sed -i "s/^version = .*/version = \"$(cat VERSION)\"/" app/manifest.toml
             quiet app bash -c 'cd app && npx react-native build-vega --build-type Release --target armv7'
             ls -l "$package" ;;
         install) vega exec vda connect "$tv" >/dev/null; vega device install-app -d "$tv" --packagePath "$package" | tail -1 ;;
