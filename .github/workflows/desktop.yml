@@ -5,9 +5,10 @@ on:
   pull_request:
     paths: ["core/**", "desktop/**", "third_party/**", ".github/workflows/desktop.yml"]
   workflow_dispatch:
+  workflow_call:
 # Only the latest version of a branch is worth a machine.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: desktop-${{ github.ref }}
   cancel-in-progress: true
 permissions:
   contents: read

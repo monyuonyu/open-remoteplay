@@ -5,9 +5,10 @@ on:
   pull_request:
     paths: ["core/**", "common/**", "android/**", "third_party/**", ".github/workflows/android.yml"]
   workflow_dispatch:
+  workflow_call:
 # Only the latest version of a branch is worth a machine.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: android-${{ github.ref }}
   cancel-in-progress: true
 permissions:
   contents: read

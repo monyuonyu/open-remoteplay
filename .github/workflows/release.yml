@@ -1,0 +1,43 @@
+name: Release
+# Builds everything, tests it, and packs it up. For a tag it also writes a draft
+# release, which only becomes public when somebody publishes it. The Fire TV's
+# package needs the Vega SDK, so it's added from a computer that has it:
+#   tools/add_tv_package.sh
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+  android:
+    uses: ./.github/workflows/android.yml
+    secrets: inherit
+  desktop:
+    uses: ./.github/workflows/desktop.yml
+  ios:
+    uses: ./.github/workflows/ios.yml
+  pack:
+    needs: [test, android, desktop, ios]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: made
+      - run: tools/pack_release.sh made out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: out
+      - if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ "$GITHUB_REF_NAME" = "v$(cat VERSION)" ]
+          gh release create "$GITHUB_REF_NAME" --draft --prerelease --verify-tag \
+            --title "open-remoteplay $(cat VERSION)" --notes-file docs/release-notes.md out/*
