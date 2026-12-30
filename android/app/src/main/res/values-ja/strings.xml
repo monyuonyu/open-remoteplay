@@ -55,7 +55,7 @@
     <string name="state_resting_short">スタンバイ</string>
 
     <string name="pin_title">PS5 に出ている8桁の番号</string>
-    <string name="pin_detail">%1$s の 設定 → システム → リモートプレイ → 機器をペアリング を開いてください。</string>
+    <string name="pin_detail">%1$s の 設定 → システム → リモートプレイ → 機器をリンク を開いてください。</string>
     <string name="pin_field">12345678</string>
     <string name="pin_go">登録する</string>
     <string name="registering">登録しています…</string>

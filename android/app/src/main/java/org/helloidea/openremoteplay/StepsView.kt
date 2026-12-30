@@ -185,7 +185,8 @@ class StepsView(context: Context, private val onAgain: () -> Unit, private val o
         val row = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
         row.addView(mark, Row(dp(24), dp(24)))
         row.addView(text, Row(0, -2, 1f).apply { marginStart = dp(14) })
-        list.addView(row, Row(-1, dp(34)))
+        row.minimumHeight = dp(34)  // more where a long name takes two lines
+        list.addView(row, Row(-1, -2))
         marks += mark
         names += text
     }
