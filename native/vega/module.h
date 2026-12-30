@@ -16,6 +16,9 @@ public:
     void aggregateMethods(tm::MethodAggregator<tm::KeplerTurboModule>& methods) const noexcept override;
 
     tm::JSObject load();
+    void setJapanese(bool on);
+    bool saveAccount(std::string number);
+    void saveMeter(bool on);
     void saveQuality(std::string name);
     void note(std::string text);  // into the system log
     void setListener(tm::Callback listener);

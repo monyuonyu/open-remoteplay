@@ -11,6 +11,7 @@
 #include "../../core/src/text.h"
 #include "log.h"
 #include "rp/discovery.h"
+#include "rp/language.h"
 
 namespace rp {
 
@@ -54,6 +55,14 @@ Player::~Player() {
     }
     condition_.notify_all();
     if (thread_.joinable()) thread_.join();
+    if (!learned_) return;
+    auto s = loadSettings();  // others may have changed meanwhile
+    s.enoughKbps = settings_.enoughKbps;
+    try {
+        saveSettings(s);
+    } catch (const std::exception& e) {
+        log(e.what());
+    }
 }
 
 bool Player::pause(milliseconds time) {
@@ -88,11 +97,12 @@ std::optional<std::string> Player::findConsole() {
             return c->address;
         }
         if (c && c->state == PowerState::Standby) {
-            emit_("stage", "PS5 を起こしています…", {});
+            emit_("stage", "wake", {});
             wake(Model::PS5, c->address, settings_.console->registKey);
             woken = true;
         } else if (!woken) {
-            emit_("ended", "PS5 が見つかりません。電源とネットワークを確かめてください", {{"retry", 0}});
+            emit_("ended", say("The PS5 can't be found. Check that it's on, and the network",
+                                   "PS5 が見つかりません。電源とネットワークを確かめてください"), {{"retry", 0}});
             return std::nullopt;
         }
         if (!pause(seconds(1))) break;
@@ -103,10 +113,10 @@ std::optional<std::string> Player::findConsole() {
 void Player::run() {
     nameThread("rp-player");
     try {
-        emit_("stage", "PS5 を探しています…", {});
+        emit_("stage", "find", {});
         const auto address = findConsole();
         if (!address) return;
-        emit_("stage", "接続しています…", {});
+        emit_("stage", "connect", {});
         // The decoder takes a quarter of a second to get going.
         openVideo(stream_.width, stream_.height);
         session_ = std::make_unique<Session>(*address, *settings_.console, stream_,
@@ -172,7 +182,12 @@ void Player::reportTimes() {
         threads_ = now;
     }
     emit_("times", "", {{"fps", v.shown}, {"mbps", mbps}, {"decode", v.decodeMs}, {"total", v.totalMs},
-                        {"lost", double(s.lost - last_.lost)}, {"target", double(s.targetKbps)}});
+                        {"lost", double(s.lost - last_.lost)}, {"target", double(s.targetKbps)},
+                        {"kilobytes", double(s.bytes) / 1000}, {"stuck", s.stuck ? 1. : 0.}});
+    if (s.enoughKbps && s.enoughKbps != settings_.enoughKbps) {
+        settings_.enoughKbps = s.enoughKbps;  // saved when the session ends
+        learned_ = true;
+    }
     last_ = s;
     // However it comes about, a decoder that has fallen this far behind
     // doesn't catch up on its own.
@@ -188,7 +203,7 @@ void Player::reportTimes() {
     }
 }
 
-void Player::onConnected() { emit_("stage", "映像を待っています…", {}); }
+void Player::onConnected() { emit_("stage", "picture", {}); }
 
 void Player::openVideo(unsigned width, unsigned height) {
     std::unique_ptr<VideoOutput> old;

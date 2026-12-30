@@ -11,9 +11,11 @@
 #include <stdexcept>
 #include <thread>
 
+#include "../../core/src/text.h"
 #include "log.h"
 #include "player.h"
 #include "rp/discovery.h"
+#include "rp/language.h"
 #include "store.h"
 
 namespace rp {
@@ -76,6 +78,9 @@ void RemotePlay::aggregateMethods(tm::MethodAggregator<tm::KeplerTurboModule>& m
     m.addMethod("saveQuality", &RemotePlay::saveQuality);
     m.addMethod("note", &RemotePlay::note);
     m.addMethod("setListener", &RemotePlay::setListener);
+    m.addMethod("setJapanese", &RemotePlay::setJapanese);
+    m.addMethod("saveAccount", &RemotePlay::saveAccount);
+    m.addMethod("saveMeter", &RemotePlay::saveMeter);
     m.addMethod("searchConsoles", &RemotePlay::searchConsoles);
     m.addMethod("registerConsole", &RemotePlay::registerConsole);
     m.addMethod("play", &RemotePlay::play);
@@ -91,7 +96,39 @@ tm::JSObject RemotePlay::load() {
     out["registered"] = s.console.has_value();
     out["autoplay"] = s.autoplay;
     out["quality"] = s.quality;
+    out["meter"] = s.meter;
     return out;
+}
+
+void RemotePlay::setJapanese(bool on) { setLanguage(on ? Language::Japanese : Language::English); }
+
+bool RemotePlay::saveAccount(std::string number) {
+    uint64_t value = 0;
+    if (!text::parseWhole(std::string_view(number), value) || value == 0) return false;
+    auto s = loadSettings();
+    AccountId id{};
+    for (auto& byte : id) {  // the console takes it with the lowest byte first
+        byte = static_cast<uint8_t>(value);
+        value >>= 8;
+    }
+    s.account = id;
+    try {
+        saveSettings(s);
+    } catch (const std::exception& e) {
+        log(e.what());
+        return false;
+    }
+    return true;
+}
+
+void RemotePlay::saveMeter(bool on) {
+    auto s = loadSettings();
+    s.meter = on;
+    try {
+        saveSettings(s);
+    } catch (const std::exception& e) {
+        log(e.what());
+    }
 }
 
 void RemotePlay::saveQuality(std::string name) {
@@ -129,7 +166,8 @@ tm::Promise RemotePlay::searchConsoles() {
 tm::Promise RemotePlay::registerConsole(std::string address, std::string pin) {
     return inBackground([address, pin](tm::Promise& promise) {
         auto s = loadSettings();
-        if (!s.account) throw std::runtime_error("先に PSN のアカウント ID を設定してください");
+        if (!s.account)
+            throw std::runtime_error(say("Enter your PSN account number first", "先に PSN のアカウント番号を入れてください"));
         const auto r = registerWith(address, *s.account, pin);
         if (r.error != RegisterError::None) throw std::runtime_error(describe(r.error));
         s.console = r.credentials;
@@ -144,7 +182,7 @@ void RemotePlay::play(std::string window, bool hevc, double height, double fps, 
     shared_->stop();
     const auto s = loadSettings();
     if (!s.console) {
-        shared_->emit("ended", "PS5 が登録されていません", {{"retry", 0}});
+        shared_->emit("ended", say("No PS5 is set up", "PS5 が登録されていません"), {{"retry", 0}});
         return;
     }
     StreamSettings stream;
@@ -153,6 +191,11 @@ void RemotePlay::play(std::string window, bool hevc, double height, double fps, 
     stream.width = stream.height * 16 / 9;
     stream.fps = static_cast<unsigned>(fps);
     stream.limit(static_cast<unsigned>(bitrateKbps));
+    if (stream.bitrateKbps <= StreamSettings::kLeastKbps) {
+        stream.thrifty = true;
+        stream.enoughKbps = s.enoughKbps;
+        stream.bitrateKbps = s.enoughKbps ? std::clamp(s.enoughKbps * 23 / 20, 1200u, 3500u) : 2500;
+    }
     stream.dropOneIn = s.dropOneIn;
     // Weakly held: the player belongs to what it reports to.
     const std::weak_ptr<Shared> weak = shared_;

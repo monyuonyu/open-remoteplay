@@ -4,15 +4,16 @@ import {type GamepadEvent, useGamepadEventHandler} from '@amazon-devices/react-n
 import {KeplerVideoSurfaceView} from '@amazon-devices/react-native-w3cmedia';
 import native, {type FoundConsole, type Saved} from 'remoteplay-native';
 
+import {japanese, words} from './words';
 import {applyEvent, Button, restingPad, wantsToLeave} from './pad';
 
 // The console sends each picture at the rate it's asked for, so a higher rate
 // also brings pictures sooner.
 const qualities = [
-  {name: 'least', label: '最小', detail: '約 1 Mbps。通信量を気にするとき', hevc: true, height: 720, fps: 60, bitrateKbps: 2000},
-  {name: 'light', label: '節約', detail: '8 Mbps まで', hevc: true, height: 1080, fps: 60, bitrateKbps: 8000},
-  {name: 'normal', label: '標準', detail: '15 Mbps まで', hevc: true, height: 1080, fps: 60, bitrateKbps: 15000},
-  {name: 'high', label: '高画質', detail: '30 Mbps まで', hevc: true, height: 1080, fps: 60, bitrateKbps: 30000},
+  {name: 'least', label: words.least, detail: words.leastDetail, hevc: true, height: 720, fps: 60, bitrateKbps: 2000},
+  {name: 'light', label: words.light, detail: words.lightDetail, hevc: true, height: 1080, fps: 60, bitrateKbps: 8000},
+  {name: 'normal', label: words.normal, detail: words.normalDetail, hevc: true, height: 1080, fps: 60, bitrateKbps: 15000},
+  {name: 'high', label: words.high, detail: words.highDetail, hevc: true, height: 1080, fps: 60, bitrateKbps: 30000},
 ];
 type Quality = (typeof qualities)[number];
 const qualityNamed = (name: string): Quality => qualities.find((q) => q.name === name) ?? qualities[2];
@@ -58,17 +59,18 @@ const Choice = ({label, onPress, first, kind = 'row', chosen}: ButtonProps) => {
 
 type Power = 'looking' | 'on' | 'asleep' | 'missing';
 const powers: Record<Power, {colour: string; text: string}> = {
-  looking: {colour: '#969cb4', text: '確かめています…'},
-  on: {colour: '#5ee2a0', text: '起動中'},
-  asleep: {colour: '#ffc45c', text: 'スタンバイ・遊ぶと起こします'},
-  missing: {colour: '#969cb4', text: '家の中に見つかりません'},
+  looking: {colour: '#969cb4', text: words.looking},
+  on: {colour: '#5ee2a0', text: words.on},
+  asleep: {colour: '#ffc45c', text: words.asleep},
+  missing: {colour: '#969cb4', text: words.missing},
 };
 
-const Home = ({saved, quality, message, onPlay, onQuality, onRegister}: {
+const Home = ({saved, quality, message, onPlay, onQuality, onMeter, onRegister}: {
   saved: Saved;
   quality: Quality;
   message: string;
   onQuality: (quality: Quality) => void;
+  onMeter: () => void;
   onPlay: () => void;
   onRegister: () => void;
 }) => {
@@ -91,12 +93,10 @@ const Home = ({saved, quality, message, onPlay, onQuality, onRegister}: {
     return (
       <Page>
         <View style={[styles.card, styles.narrow]}>
-          <Text style={styles.title}>PS5 を、この画面で。</Text>
-          <Text style={styles.soft}>
-            はじめに、家の PS5 を登録します。PS5 の電源を入れて、同じ Wi-Fi につないでください。
-          </Text>
+          <Text style={styles.title}>{words.welcome}</Text>
+          <Text style={styles.soft}>{words.welcomeDetail}</Text>
           <View style={styles.gap} />
-          <Choice first kind="primary" label="PS5 を登録する" onPress={onRegister} />
+          <Choice first kind="primary" label={words.setUp} onPress={onRegister} />
         </View>
         <Text style={styles.message}>{message}</Text>
       </Page>
@@ -112,36 +112,37 @@ const Home = ({saved, quality, message, onPlay, onQuality, onRegister}: {
             <Text style={styles.soft}>{powers[power].text}</Text>
           </View>
           <View style={styles.gap} />
-          <Choice first kind="primary" label="遊ぶ" onPress={onPlay} />
+          <Choice first kind="primary" label={words.play} onPress={onPlay} />
         </View>
         <View style={styles.between} />
         <View style={styles.column}>
-          <Text style={styles.soft}>画質</Text>
+          <Text style={styles.soft}>{words.quality}</Text>
           <View style={styles.track}>
             {qualities.map((q) => (
               <Choice key={q.name} kind="segment" chosen={q === quality} label={q.label} onPress={() => onQuality(q)} />
             ))}
           </View>
           <Text style={styles.detail}>{quality.detail}</Text>
-          <Choice kind="quiet" label="PS5 を登録し直す" onPress={onRegister} />
+          <Choice kind="quiet" label={`${words.meter}: ${saved.meter ? words.yes : words.no}`} onPress={onMeter} />
+          <Choice kind="quiet" label={words.setUpAgain} onPress={onRegister} />
         </View>
       </View>
       <Text style={styles.message}>{message}</Text>
-      <Text style={styles.hint}>終わるときは、リモコンの「戻る」か、コントローラーの L1 + R1 + OPTIONS</Text>
+      <Text style={styles.hint}>{words.howToEnd}</Text>
     </Page>
   );
 };
 
 // Says for a moment how the console is connected, and when the line gets
 // narrow or recovers. A game needs its whole picture, so then it goes.
-const LineBadge = ({narrow}: {narrow: boolean}) => {
+const LineBadge = ({narrow, text}: {narrow: boolean; text?: string}) => {
   const shown = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     shown.setValue(1);
     const fade = Animated.timing(shown, {toValue: 0, delay: 3000, duration: 600, useNativeDriver: true});
     fade.start();
     return () => fade.stop();
-  }, [narrow, shown]);
+  }, [narrow, shown, text]);
   const colour = narrow ? '#ffc85a' : '#fff';
   return (
     <Animated.View style={[styles.badge, {opacity: shown}]}>
@@ -149,7 +150,7 @@ const LineBadge = ({narrow}: {narrow: boolean}) => {
         <View style={[styles.roof, {borderBottomColor: colour}]} />
         <View style={[styles.walls, {backgroundColor: colour}]} />
       </View>
-      <Text style={styles.badgeText}>{narrow ? '家の中・回線が混んでいるので画質を下げています' : '家の中'}</Text>
+      <Text style={styles.badgeText}>{text ?? (narrow ? words.busy : words.atHome)}</Text>
     </Animated.View>
   );
 };
@@ -158,7 +159,7 @@ const LineBadge = ({narrow}: {narrow: boolean}) => {
 // and what's still to come.
 const Steps = ({names, now}: {names: string[]; now: number}) => (
   <View style={[styles.card, styles.steps]}>
-    <Text style={styles.stepsTitle}>PS5 につないでいます</Text>
+    <Text style={styles.stepsTitle}>{words.connecting}</Text>
     {names.map((name, i) => (
       <View key={name} style={styles.step}>
         {i === now ? <ActivityIndicator size="small" color="#7a96ff" style={styles.mark} /> : (
@@ -172,30 +173,75 @@ const Steps = ({names, now}: {names: string[]; now: number}) => (
   </View>
 );
 
-const Register = ({onDone}: {onDone: (message: string) => void}) => {
+// A number typed with the remote control.
+const NumberPad = ({onDigit, onErase, onNext}: {
+  onDigit: (digit: string) => void;
+  onErase: () => void;
+  onNext?: () => void;
+}) => (
+  <>
+    {['123', '456', '789'].map((row, r) => (
+      <View key={row} style={styles.line}>
+        {row.split('').map((d) => (
+          <Choice key={d} kind="digit" first={r === 0 && d === '1'} label={d} onPress={() => onDigit(d)} />
+        ))}
+      </View>
+    ))}
+    <View style={styles.line}>
+      <Choice kind="digit" label={words.erase} onPress={onErase} />
+      <Choice kind="digit" label="0" onPress={() => onDigit('0')} />
+      {onNext ? <Choice kind="digit" label={words.next} onPress={onNext} /> : null}
+    </View>
+  </>
+);
+
+const Account = ({onDone}: {onDone: () => void}) => {
+  const [number, setNumber] = useState('');
+  const [wrong, setWrong] = useState(false);
+  return (
+    <Page>
+      <Text style={styles.title}>{words.account}</Text>
+      <Text style={[styles.message, styles.long]}>{wrong ? words.accountWrong : words.accountWhere}</Text>
+      <Text style={styles.account}>{number || '–'}</Text>
+      <NumberPad
+        onDigit={(d) => {
+          setWrong(false);
+          setNumber((n) => (n.length < 20 ? n + d : n));
+        }}
+        onErase={() => setNumber((n) => n.slice(0, -1))}
+        onNext={() => (native.saveAccount(number) ? onDone() : setWrong(true))}
+      />
+    </Page>
+  );
+};
+
+const Register = ({onDone, onAccount}: {onDone: (message: string) => void; onAccount: () => void}) => {
   const [consoles, setConsoles] = useState<FoundConsole[] | null>(null);
   const [chosen, setChosen] = useState<FoundConsole | null>(null);
   const [pin, setPin] = useState('');
   const [message, setMessage] = useState('');
 
+  const [search, setSearch] = useState(0);
   useEffect(() => {
     let here = true;
+    setConsoles(null);
+    setMessage('');
     native.searchConsoles()
       .then((found) => here && setConsoles(found))
       .catch((e: Error) => here && setMessage(e.message));
     return () => {
       here = false;
     };
-  }, []);
+  }, [search]);
 
   const type = (digit: string) => {
     if (!chosen || pin.length >= 8) return;
     const next = pin + digit;
     setPin(next);
     if (next.length < 8) return;
-    setMessage('登録しています…');
+    setMessage(words.registering);
     native.registerConsole(chosen.address, next)
-      .then(() => onDone(`${chosen.name} を登録しました`))
+      .then(() => onDone(words.registered(chosen.name)))
       .catch((e: Error) => {
         setPin('');
         setMessage(e.message);
@@ -205,43 +251,38 @@ const Register = ({onDone}: {onDone: (message: string) => void}) => {
   if (!chosen) {
     return (
       <Page>
-        <Text style={styles.title}>登録する PS5 を選んでください</Text>
+        <Text style={styles.title}>{words.choose}</Text>
         {consoles === null && !message ? <ActivityIndicator size="large" color="#fff" /> : null}
         <Text style={styles.message}>
-          {message || (consoles?.length === 0 ? 'PS5 が見つかりません。電源を入れてください' : '')}
+          {message || (consoles?.length === 0 ? words.noneFound : '')}
         </Text>
         {consoles?.map((c, i) => (
           <Choice key={c.address} first={i === 0} label={c.name} onPress={() => setChosen(c)} />
         ))}
+        {consoles?.length || (consoles === null && !message) ? null : (
+          <Choice first label={words.again} onPress={() => setSearch((n) => n + 1)} />
+        )}
+        <Choice kind="quiet" label={words.accountChange} onPress={onAccount} />
       </Page>
     );
   }
   return (
     <Page>
-      <Text style={styles.title}>PS5 に出ている8桁の番号</Text>
+      <Text style={styles.title}>{words.pin}</Text>
       <Text style={styles.message}>
-        {message || 'PS5 の 設定 → システム → リモートプレイ → 機器をペアリング'}
+        {message || words.pinWhere}
       </Text>
       <Text style={styles.pin}>{pin.padEnd(8, '・')}</Text>
-      {['123', '456', '789'].map((row, r) => (
-        <View key={row} style={styles.line}>
-          {row.split('').map((d) => (
-            <Choice key={d} kind="digit" first={r === 0 && d === '1'} label={d} onPress={() => type(d)} />
-          ))}
-        </View>
-      ))}
-      <View style={styles.line}>
-        <Choice kind="digit" label="0" onPress={() => type('0')} />
-        <Choice kind="digit" label="消す" onPress={() => setPin((p) => p.slice(0, -1))} />
-      </View>
+      <NumberPad onDigit={type} onErase={() => setPin((p) => p.slice(0, -1))} />
     </Page>
   );
 };
 
-const firstSteps = ['PS5 を探す', '接続する', '映像を受け取る'];
+const firstSteps = [words.find, words.connect, words.picture];
 
-const Game = ({quality, onLeave, lastCircle}: {
+const Game = ({quality, meter, onLeave, lastCircle}: {
   quality: Quality;
+  meter: boolean;
   onLeave: (message: string) => void;
   lastCircle: React.MutableRefObject<number>;
 }) => {
@@ -249,6 +290,9 @@ const Game = ({quality, onLeave, lastCircle}: {
   const [now, setNow] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [narrow, setNarrow] = useState(false);
+  const [adjusting, setAdjusting] = useState(false);
+  const [use, setUse] = useState('');
+  const data = useRef({earlier: 0, latest: 0, renewed: 0});
   const surface = useRef('');
   const retries = useRef(0);
   const left = useRef(false);
@@ -268,16 +312,34 @@ const Game = ({quality, onLeave, lastCircle}: {
   useEffect(() => {
     native.setListener((type, text, values) => {
       if (type === 'stage') {
-        if (text.includes('起こして')) setNames(['PS5 を起こす', ...firstSteps.slice(1)]);
-        setNow(text.includes('映像') ? 2 : text.includes('接続') ? 1 : 0);
+        if (text === 'wake') setNames([words.wake, ...firstSteps.slice(1)]);
+        setNow(text === 'picture' ? 2 : text === 'connect' ? 1 : 0);
       }
       if (type === 'playing') {
         setPlaying(true);
         setNarrow(false);
+        setAdjusting(false);
         retries.current = 0;
       }
-      // The console has come down to less than half of what it was allowed.
-      if (type === 'times' && values.target > 0) setNarrow(values.target < quality.bitrateKbps / 2);
+      if (type === 'times') {
+        const d = data.current;
+        // Counted on from one connection to the next, until the game is left.
+        if (values.kilobytes < d.latest) {
+          d.earlier += d.latest;
+          d.latest = 0;
+        }
+        const total = (d.earlier + values.kilobytes) / 1000;
+        d.latest = values.kilobytes;
+        setUse(`${values.mbps.toFixed(1)} Mbps ・ ${total < 1000 ? `${Math.floor(total)} MB` : `${(total / 1000).toFixed(2)} GB`}`);
+        // The least goes its own way. The others: down to less than half of what was allowed.
+        if (values.target > 0) setNarrow(quality.name !== 'least' && values.target < quality.bitrateKbps / 2);
+        // Now and then a scene wants more than the console gives by itself. The last picture stays meanwhile.
+        if (values.stuck && Date.now() - d.renewed > 120000) {
+          d.renewed = Date.now();
+          setAdjusting(true);
+          native.stop().then(play);
+        }
+      }
       if (type !== 'ended') return;
       if (values.retry && retries.current < maxRetries) {
         retries.current += 1;
@@ -332,7 +394,8 @@ const Game = ({quality, onLeave, lastCircle}: {
   return (
     <View style={styles.game}>
       {picture}
-      {playing ? <LineBadge narrow={narrow} /> : (
+      {playing && meter ? <Text style={styles.meter}>{use}</Text> : null}
+      {playing ? <LineBadge narrow={narrow} text={adjusting ? words.adjusting : undefined} /> : (
         <View style={[StyleSheet.absoluteFill, styles.waiting]}>
           <Image source={night} style={StyleSheet.absoluteFill} resizeMode="stretch" />
           <Steps names={names} now={now} />
@@ -343,8 +406,12 @@ const Game = ({quality, onLeave, lastCircle}: {
 };
 
 export const App = () => {
-  const [saved, setSaved] = useState<Saved>(() => native.load());
-  const [page, setPage] = useState<'home' | 'register' | 'game'>(
+  const [saved, setSaved] = useState<Saved>(() => {
+    native.setJapanese(japanese);
+    native.note(`language ${japanese ? 'Japanese' : 'English'}`);
+    return native.load();
+  });
+  const [page, setPage] = useState<'home' | 'account' | 'register' | 'game'>(
     () => (saved.registered && saved.autoplay ? 'game' : 'home'),
   );
   const [message, setMessage] = useState('');
@@ -387,7 +454,7 @@ export const App = () => {
   }, [inGame, setEnabled]);
 
   useEffect(() => {
-    if (page !== 'register') return undefined;
+    if (page !== 'register' && page !== 'account') return undefined;
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
       goHome('');
       return true;
@@ -395,8 +462,18 @@ export const App = () => {
     return () => back.remove();
   }, [goHome, page]);
 
-  if (page === 'game') return <Game quality={quality} onLeave={goHome} lastCircle={lastCircle} />;
-  if (page === 'register') return <Register onDone={goHome} />;
+  if (page === 'game') return <Game quality={quality} meter={saved.meter} onLeave={goHome} lastCircle={lastCircle} />;
+  if (page === 'account') {
+    return (
+      <Account
+        onDone={() => {
+          setSaved(native.load());
+          setPage('register');
+        }}
+      />
+    );
+  }
+  if (page === 'register') return <Register onDone={goHome} onAccount={() => setPage('account')} />;
   return (
     <Home
       saved={saved}
@@ -407,7 +484,11 @@ export const App = () => {
         setQuality(next);
         native.saveQuality(next.name);
       }}
-      onRegister={() => setPage('register')}
+      onMeter={() => {
+        native.saveMeter(!saved.meter);
+        setSaved(native.load());
+      }}
+      onRegister={() => setPage(saved.account ? 'register' : 'account')}
     />
   );
 };
@@ -468,6 +549,9 @@ const styles = StyleSheet.create({
     width: 11, height: 20, marginTop: -5, borderRightWidth: 4, borderBottomWidth: 4, borderColor: '#0c1022',
     transform: [{rotate: '45deg'}],
   },
+  meter: {position: 'absolute', left: 24, top: 14, color: 'rgba(255,255,255,0.85)', fontSize: 22},
+  long: {width: 1200, lineHeight: 42},
+  account: {color: '#fff', fontSize: 52, letterSpacing: 4, marginVertical: 12},
   house: {alignItems: 'center'},
   roof: {
     width: 0, height: 0, borderLeftWidth: 14, borderRightWidth: 14, borderBottomWidth: 12,

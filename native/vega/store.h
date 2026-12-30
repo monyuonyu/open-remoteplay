@@ -11,7 +11,9 @@ struct Settings {
     std::optional<AccountId> account;
     std::optional<Credentials> console;
     std::string address;
-    std::string quality;  // the name of one of the choices in the app
+    std::string quality;      // the name of one of the choices in the app
+    bool meter = false;       // always show how much data it takes
+    unsigned enoughKbps = 0;  // the least data that did, as found while playing
     // For development: connect as soon as the app opens, and lose packets.
     bool autoplay = false;
     unsigned dropOneIn = 0;

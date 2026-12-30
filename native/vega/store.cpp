@@ -13,6 +13,7 @@
 
 #include "../../core/src/text.h"
 #include "log.h"
+#include "rp/language.h"
 
 namespace rp {
 namespace {
@@ -54,6 +55,8 @@ Settings parse(const std::string& text) {
         if (name == "regist-key") console.registKey = value;
         if (name == "session-key") key = fill(console.sessionKey, value);
         if (name == "autoplay") s.autoplay = value == "1";
+        if (name == "meter") s.meter = value == "1";
+        if (name == "enough") text::parseWhole(value, s.enoughKbps);
         if (name == "drop") text::parseWhole(value, s.dropOneIn);
     });
     if (key && !console.registKey.empty()) s.console = console;
@@ -94,6 +97,8 @@ void saveSettings(const Settings& s) {
         line("session-key", hex(s.console->sessionKey.data(), s.console->sessionKey.size()));
     }
     if (s.autoplay) line("autoplay", "1");
+    if (s.meter) line("meter", "1");
+    if (s.enoughKbps) line("enough", std::to_string(s.enoughKbps));
     if (s.dropOneIn) line("drop", std::to_string(s.dropOneIn));
     // Written next to it and then renamed, so it's never left half done.
     const auto path = file(), draft = path + ".new";
@@ -102,7 +107,7 @@ void saveSettings(const Settings& s) {
                     ::fsync(fd) == 0;
     if (fd >= 0) ::close(fd);
     if (!ok || std::rename(draft.c_str(), path.c_str()) != 0)
-        throw std::runtime_error("設定を保存できませんでした");
+        throw std::runtime_error(say("The settings couldn't be saved", "設定を保存できませんでした"));
 }
 
 }  // namespace rp

@@ -7,6 +7,7 @@ export interface Saved {
   console: string;
   autoplay: boolean;
   quality: string;
+  meter: boolean;
 }
 
 export interface FoundConsole {
@@ -15,11 +16,15 @@ export interface FoundConsole {
   awake: boolean;
 }
 
-/** stage: what's going on. playing: the picture is on. times: once a second. ended: why it stopped. */
+/** stage: what's going on, as find, wake, connect or picture. playing: the picture is on. times: once a second. ended: why it stopped. */
 export type EventType = 'stage' | 'playing' | 'times' | 'ended';
 
 export interface RemotePlay extends KeplerTurboModule {
   load(): Saved;
+  setJapanese(on: boolean): void;
+  /** The number of a PSN account, in decimal. False if it can't be one. */
+  saveAccount(number: string): boolean;
+  saveMeter(on: boolean): void;
   saveQuality(name: string): void;
   note(text: string): void;
   setListener(listener: (type: EventType, text: string, values: Record<string, number>) => void): void;
