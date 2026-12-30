@@ -211,7 +211,11 @@ bool App::step(int waitMs) {
         done.swap(done_);
     }
     for (const auto& d : done) {
-        d();
+        try {
+            d();
+        } catch (const std::exception& e) {
+            message_ = e.what();  // such as a disk that's full
+        }
         dirty_ = true;
     }
     const auto now = SDL_GetTicks();
@@ -429,11 +433,18 @@ void App::look() {
     looking_ = true;
     run([this, visit = visit_, address = config_->address, id = config_->id, anywhere = options_.address.empty() && !config_->id.empty()] {
         const auto same = [&](const Console& c) { return id.empty() ? c.address == address : c.id == id; };
-        auto found = backend_.search(address, 700);
-        auto it = std::find_if(found.begin(), found.end(), same);
-        if (it == found.end() && anywhere) {
-            found = backend_.search({}, 2000);
+        std::vector<Console> found;
+        auto it = found.end();
+        try {
+            found = backend_.search(address, 700);
             it = std::find_if(found.begin(), found.end(), same);
+            if (it == found.end() && anywhere) {
+                found = backend_.search({}, 2000);
+                it = std::find_if(found.begin(), found.end(), same);
+            }
+        } catch (const std::exception& e) {
+            SDL_Log("%s", e.what());  // no network at all
+            it = found.end();
         }
         const auto power = it == found.end() ? Power::Missing : it->state == PowerState::Ready ? Power::On : Power::Resting;
         return std::function<void()>([this, visit, power, name = it == found.end() ? std::string() : it->name] {

@@ -22,7 +22,7 @@ using namespace rp;
 namespace {
 
 std::vector<Bytes> clip;
-std::string folder;
+std::string folder, keep;  // for the pictures, and in the place of the home folder
 
 struct Fake : Backend {
     std::atomic<int> state{1};  // 0 isn't there, 1 is on, 2 rests
@@ -266,6 +266,12 @@ void registering(Tester& t) {
     t.photo("number-refused");
     t.press(SDL_SCANCODE_BACKSPACE);
     CHECK(t.click("8"));
+    // Nowhere to keep it: it says so and goes on
+    const auto place = std::filesystem::path(std::filesystem::u8path(keep)) / ".config/open-remoteplay/console.json.new";
+    std::filesystem::create_directories(place);
+    CHECK(t.click(ja ? "登録する" : "Set up"));
+    CHECK(t.until([&] { return t.app->message().find("console.json") != std::string::npos; }) && t.app->page() == App::Page::Number);
+    std::filesystem::remove_all(place);
     CHECK(t.click(ja ? "登録する" : "Set up"));
     CHECK(t.until([&] { return t.app->page() == App::Page::Home; }));
     const auto c = loadConfig();
@@ -480,6 +486,7 @@ int main(int argc, char** argv) {
 #else
         setenv("HOME", home_.c_str(), 1);
 #endif
+        keep = home_.u8string();
         setLanguage(l);
         {
             Tester t;

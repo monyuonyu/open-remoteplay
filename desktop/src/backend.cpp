@@ -44,8 +44,13 @@ AccountId Backend::accountFrom(const std::string& address) { return rp::accountF
 bool Backend::openPage(const char* url) { return SDL_OpenURL(url); }
 
 bool Backend::atHome(const std::string& address) {
-    const auto near = localTargets();
-    return near.empty() || std::find(near.begin(), near.end(), address) != near.end();
+    std::vector<std::string> nearby;
+    try {
+        nearby = localTargets();
+    } catch (const std::exception& e) {
+        SDL_Log("%s", e.what());
+    }
+    return nearby.empty() || std::find(nearby.begin(), nearby.end(), address) != nearby.end();
 }
 
 std::unique_ptr<Stream> Backend::play(const std::string& address, const Credentials& credentials, const StreamSettings& settings,
