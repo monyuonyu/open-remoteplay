@@ -36,8 +36,9 @@ jstring javaText(JNIEnv* env, const std::string& s) {
 }
 
 struct Player : SessionListener {
-    Player(JNIEnv* env, jobject listener, ANativeWindow* w, std::string address, Credentials c, StreamSettings s)
-        : callback(env->NewGlobalRef(listener)), window(w), settings(s),
+    Player(JNIEnv* env, jobject listener, ANativeWindow* w, std::string address, Credentials c, StreamSettings s,
+           std::string decoderName)
+        : callback(env->NewGlobalRef(listener)), window(w), settings(s), decoder(std::move(decoderName)),
           session(std::move(address), std::move(c), s, *this) {
         const auto type = env->GetObjectClass(listener);
         onEvent = env->GetMethodID(type, "onEvent", "(ILjava/lang/String;)V");
@@ -59,7 +60,7 @@ struct Player : SessionListener {
     }
     void onVideoFormat(unsigned w, unsigned h, const Bytes& headers) override {
         video.reset();
-        video = std::make_unique<VideoOutput>(window, settings.codec, w, h, settings.fps);
+        video = std::make_unique<VideoOutput>(window, decoder, settings.codec, w, h, settings.fps);
         video->setHeaders(headers);
         tell(0, {});
     }
@@ -77,6 +78,7 @@ struct Player : SessionListener {
     jmethodID onEvent;
     ANativeWindow* window;
     StreamSettings settings;
+    std::string decoder;
     std::unique_ptr<VideoOutput> video;
     std::unique_ptr<AudioOutput> audio;
     Session session;
@@ -134,7 +136,7 @@ NATIVE(jstring, register)(JNIEnv* env, jobject, jstring address, jbyteArray acco
 }
 
 NATIVE(jlong, start)(JNIEnv* env, jobject, jobject surface, jstring address, jstring key, jstring session,
-                     jint kbps, jobject listener) {
+                     jint kbps, jstring decoder, jobject listener) {
     Credentials c;
     c.registKey = native(env, key);
     ANativeWindow* const window = ANativeWindow_fromSurface(env, surface);
@@ -142,7 +144,8 @@ NATIVE(jlong, start)(JNIEnv* env, jobject, jobject surface, jstring address, jst
     StreamSettings s;
     s.codec = Codec::Hevc;
     s.bitrateKbps = static_cast<unsigned>(kbps);
-    return reinterpret_cast<jlong>(new Player(env, listener, window, native(env, address), c, s));
+    return reinterpret_cast<jlong>(new Player(env, listener, window, native(env, address), c, s,
+                                              native(env, decoder)));
 }
 
 NATIVE(void, stop)(JNIEnv* env, jobject, jlong player) {

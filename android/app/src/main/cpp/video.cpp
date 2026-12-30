@@ -8,9 +8,10 @@
 
 namespace rp {
 
-VideoOutput::VideoOutput(ANativeWindow* window, Codec codec, unsigned width, unsigned height, unsigned fps) {
+VideoOutput::VideoOutput(ANativeWindow* window, const std::string& decoder, Codec codec, unsigned width, unsigned height, unsigned fps) {
     const char* const mime = codec == Codec::Hevc ? "video/hevc" : "video/avc";
-    codec_ = AMediaCodec_createDecoderByType(mime);
+    if (!decoder.empty()) codec_ = AMediaCodec_createCodecByName(decoder.c_str());
+    if (!codec_) codec_ = AMediaCodec_createDecoderByType(mime);
     if (!codec_) throw std::runtime_error("no decoder");
     AMediaFormat* const format = AMediaFormat_new();
     AMediaFormat_setString(format, AMEDIAFORMAT_KEY_MIME, mime);
@@ -28,6 +29,7 @@ VideoOutput::VideoOutput(ANativeWindow* window, Codec codec, unsigned width, uns
         AMediaCodec_delete(codec_);
         throw std::runtime_error("the decoder didn't start");
     }
+    RP_LOG("decoder: %s", decoder.empty() ? "any" : decoder.c_str());
     thread_ = std::thread([this] { showPictures(); });
 }
 
@@ -40,7 +42,10 @@ VideoOutput::~VideoOutput() {
 
 bool VideoOutput::submit(const VideoFrame& f) {
     const auto index = AMediaCodec_dequeueInputBuffer(codec_, 12000);
-    if (index < 0) return false;
+    if (index < 0) {
+        ++refused_;
+        return false;
+    }
     size_t room = 0;
     uint8_t* const to = AMediaCodec_getInputBuffer(codec_, static_cast<size_t>(index), &room);
     const size_t headers = f.keyframe ? headers_.size() : 0, size = headers + f.size;
@@ -52,6 +57,22 @@ bool VideoOutput::submit(const VideoFrame& f) {
     const auto time = std::chrono::duration_cast<std::chrono::microseconds>(f.firstPacket.time_since_epoch()).count();
     return AMediaCodec_queueInputBuffer(codec_, static_cast<size_t>(index), 0, fits ? size : 0,
                                         static_cast<uint64_t>(time), 0) == AMEDIA_OK && fits;
+}
+
+void VideoOutput::report(int64_t firstPacket) {
+    const auto now = std::chrono::steady_clock::now();
+    const double ms = double(std::chrono::duration_cast<std::chrono::microseconds>(now.time_since_epoch()).count() -
+                             firstPacket) / 1000;
+    ++shown_;
+    total_ += ms;
+    worst_ = std::max(worst_, ms);
+    const double seconds = std::chrono::duration<double>(now - since_).count();
+    if (seconds < 5) return;
+    RP_LOG("%.0f fps, first packet to screen %.1f ms (max %.1f), skipped %u, refused %u", shown_ / seconds,
+           total_ / shown_, worst_, skipped_, refused_.exchange(0));
+    shown_ = skipped_ = 0;
+    total_ = worst_ = 0;
+    since_ = now;
 }
 
 void VideoOutput::showPictures() {
@@ -71,8 +92,10 @@ void VideoOutput::showPictures() {
             if (next < 0) break;
             AMediaCodec_releaseOutputBuffer(codec_, static_cast<size_t>(newest), false);
             newest = next;
+            ++skipped_;
         }
         AMediaCodec_releaseOutputBuffer(codec_, static_cast<size_t>(newest), true);
+        report(info.presentationTimeUs);
     }
 }
 

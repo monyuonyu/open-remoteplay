@@ -132,7 +132,7 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
         if (woken) Thread.sleep(2000)
         say("接続しています…")
         val started = Native.start(picture.holder.surface, address, key, saved.getString("session", "")!!,
-            saved.getInt("kbps", 15000), ::onEvent)
+            saved.getInt("kbps", 15000), hardwareDecoder(), ::onEvent)
         if (started == 0L) {
             leave("接続を始められませんでした")
             return

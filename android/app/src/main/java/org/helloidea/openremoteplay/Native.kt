@@ -1,5 +1,8 @@
 package org.helloidea.openremoteplay
 
+import android.media.MediaCodecInfo
+import android.media.MediaCodecList
+import android.os.Build
 import android.view.Surface
 
 /** The C++ side: src/main/cpp/jni.cpp. All but [setPad] can take seconds. */
@@ -15,9 +18,20 @@ object Native {
     external fun search(address: String, ms: Int): Array<String>
     external fun wake(address: String, key: String)
     external fun register(address: String, account: ByteArray, pin: String): String
-    external fun start(surface: Surface, address: String, key: String, session: String, kbps: Int, listener: Listener): Long
+    external fun start(surface: Surface, address: String, key: String, session: String, kbps: Int, decoder: String, listener: Listener): Long
     external fun stop(player: Long)
     external fun setPad(player: Long, buttons: Int, l2: Int, r2: Int, sticks: IntArray, fingers: IntArray)
+}
+
+/** The device's own HEVC decoder. Asked for just any, Android can pick one that runs on the processor. */
+fun hardwareDecoder(): String {
+    fun isHardware(c: MediaCodecInfo) = if (Build.VERSION.SDK_INT >= 29) c.isHardwareAccelerated
+    else !c.name.startsWith("OMX.google.") && !c.name.startsWith("c2.android.")
+    val found = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { c ->
+        !c.isEncoder && isHardware(c) && c.supportedTypes.any { it.equals("video/hevc", true) }
+    }
+    // Some come twice, once for each way of not holding pictures back.
+    return (found.firstOrNull { "low_latency" in it.name } ?: found.firstOrNull())?.name ?: ""
 }
 
 class Found(line: String) {
