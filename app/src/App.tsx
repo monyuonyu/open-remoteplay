@@ -1,5 +1,5 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {ActivityIndicator, AppState, BackHandler, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
+import {ActivityIndicator, AppState, BackHandler, StyleSheet, Text, TouchableOpacity, Vibration, View} from 'react-native';
 import {type GamepadEvent, useGamepadEventHandler} from '@amazon-devices/react-native-kepler';
 import {KeplerVideoSurfaceView} from '@amazon-devices/react-native-w3cmedia';
 import native, {type FoundConsole, type Saved} from 'remoteplay-native';
@@ -159,6 +159,7 @@ const Game = ({quality, onLeave, lastCircle}: {
       if (type === 'stage') setStage(text);
       if (type === 'playing') {
         setPlaying(true);
+        Vibration.vibrate(800); // to find out whether that reaches the controller
         retries.current = 0;
       }
       if (type !== 'ended') return;

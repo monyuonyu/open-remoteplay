@@ -8,6 +8,7 @@ namespace rp {
 struct AudioTimes {
     unsigned played = 0, concealed = 0, dropped = 0, underruns = 0;
     int queuedMs = 0;
+    int outputMs = -1;  // waiting in the output itself
 };
 
 // Decodes Opus and plays it, keeping only as much waiting as it takes to

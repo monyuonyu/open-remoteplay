@@ -148,12 +148,12 @@ void Player::reportTimes() {
     std::snprintf(line, sizeof line,
                   "fps %u/%llu  %.1f Mbps  gather %.1f  decode %.1f (max %.1f)  to screen %.1f (max %.1f) ms"
                   "  skipped %u dropped %u  lost %llu restored %llu packets %llu | audio %u wait %d ms"
-                  " concealed %u dropped %u underruns %u",
+                  " out %d ms concealed %u dropped %u underruns %u",
                   v.shown, (unsigned long long)frames, mbps, gather, v.decodeMs, v.decodeMsMax, v.totalMs,
                   v.totalMsMax, v.skipped, v.dropped, (unsigned long long)(s.lost - last_.lost),
                   (unsigned long long)(s.restored - last_.restored),
                   (unsigned long long)(s.packetsLost - std::min(s.packetsLost, last_.packetsLost)), a.played,
-                  a.queuedMs, a.concealed, a.dropped, a.underruns);
+                  a.queuedMs, a.outputMs, a.concealed, a.dropped, a.underruns);
     log(line);
     if (++reports_ % 10 == 0) {
         const auto now = threadTimes();

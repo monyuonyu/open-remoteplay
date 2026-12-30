@@ -3,6 +3,8 @@
 #include <Kepler/turbomodule/KeplerTurboModuleRegistration.h>
 
 #include <algorithm>
+#include <array>
+#include <chrono>
 #include <cmath>
 #include <mutex>
 #include <optional>
@@ -42,6 +44,9 @@ struct RemotePlay::Shared {
     std::optional<tm::Callback> listener;
     std::mutex playerMutex;
     std::unique_ptr<Player> player;
+    std::chrono::steady_clock::time_point lastPad{};  // the JavaScript thread only
+    std::array<unsigned, 5> gaps{};
+    unsigned gapCount = 0;
 
     void emit(const std::string& type, const std::string& text, const Player::Values& values) {
         const std::lock_guard<std::mutex> lock(listenerMutex);
@@ -185,6 +190,20 @@ void RemotePlay::setPad(double buttons, double l2, double r2, double leftX, doub
         };
         p.fingers[0] = {true, along(rightX, 1920), along(rightY, 1079)};
         p.rightX = p.rightY = 0;
+    }
+    // How evenly input comes: bunched up once a frame would mean it waits for one.
+    const auto now = std::chrono::steady_clock::now();
+    const double gap = std::chrono::duration<double, std::milli>(now - shared_->lastPad).count();
+    shared_->lastPad = now;
+    if (gap < 100) {
+        ++shared_->gaps[gap < 2 ? 0 : gap < 6 ? 1 : gap < 12 ? 2 : gap < 20 ? 3 : 4];
+        if (++shared_->gapCount == 500) {
+            const auto& g = shared_->gaps;
+            log("input gaps: under 2 ms " + std::to_string(g[0]) + ", 6 " + std::to_string(g[1]) + ", 12 " +
+                std::to_string(g[2]) + ", 20 " + std::to_string(g[3]) + ", more " + std::to_string(g[4]));
+            shared_->gaps = {};
+            shared_->gapCount = 0;
+        }
     }
     const std::lock_guard<std::mutex> lock(shared_->playerMutex);
     if (shared_->player) shared_->player->setPad(p);

@@ -40,7 +40,9 @@ const buttons: Record<string, number> = {
   left_stick_btn_thumbl: Button.l3, btn_thumbl: Button.l3,
   right_stick_btn_thumbr: Button.r3, btn_thumbr: Button.r3,
   right_menu_btn_start: Button.options, btn_start: Button.options,
-  left_menu_btn_select: Button.create, btn_select: Button.create,
+  // The Fire TV doesn't seem to pass on the touchpad, which games need far more
+  // than the button for taking pictures. So that one stands in for it.
+  left_menu_btn_select: Button.touchpad, btn_select: Button.touchpad,
   btn_mode: Button.home,
   // The DualSense's touchpad, pressed down. Vega passes on no touches.
   btn_0: Button.touchpad, btn_misc: Button.touchpad, btn_touch: Button.touchpad, btn_left: Button.touchpad,

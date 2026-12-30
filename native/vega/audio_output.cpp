@@ -23,6 +23,7 @@
 #include <apmf/iface/com/amazon/kepler/audio/SampleLayout.h>
 
 #include <algorithm>
+#include <atomic>
 #include <condition_variable>
 #include <deque>
 #include <mutex>
@@ -56,6 +57,7 @@ struct AudioOutput::Player {
     std::deque<Bytes> waiting;
     bool running = true;
     AudioTimes times;
+    std::atomic<int64_t> framesWritten{0};
     std::thread thread;
 
     ~Player() {
@@ -65,8 +67,9 @@ struct AudioOutput::Player {
     void write(const int16_t* samples, size_t count) {
         try {
             // Blocks while the output is full, which sets the pace.
-            output->write(apmf::detail::ArrayView<std::uint8_t const>(
+            const int bytes = output->write(apmf::detail::ArrayView<std::uint8_t const>(
                 reinterpret_cast<const uint8_t*>(samples), count * sizeof *samples));
+            framesWritten += bytes / static_cast<int>(channels * sizeof *samples);
         } catch (const std::exception& e) {
             log(std::string("audio: ") + e.what());
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
@@ -204,6 +207,11 @@ AudioTimes AudioOutput::takeTimes() {
     auto t = p.times;
     t.queuedMs = static_cast<int>(p.waiting.size() * p.packetFrames * 1000 / p.rate);
     p.times = {};
+    try {
+        const auto waiting = p.framesWritten - p.output->getPresentedFrameCount();
+        t.outputMs = static_cast<int>(waiting * 1000 / static_cast<int64_t>(p.rate));
+    } catch (const std::exception&) {  // it can't tell just now
+    }
     return t;
 }
 

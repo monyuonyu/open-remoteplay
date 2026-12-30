@@ -21,9 +21,15 @@
 #include <apmf/iface/com/amazon/kepler/graphics/BufferPixelFormat.h>
 #include <apmf/iface/com/amazon/kepler/graphics/BufferUsage.h>
 #include <apmf/iface/com/amazon/kepler/graphics/IBufferReleaseListener.h>
+#include <apmf/iface/com/amazon/kepler/graphics/HdrMode.h>
+#include <apmf/iface/com/amazon/kepler/graphics/HdrType.h>
+#include <apmf/iface/com/amazon/kepler/graphics/IDisplay.h>
+#include <apmf/iface/com/amazon/kepler/graphics/IDisplayConfig.h>
 #include <apmf/iface/com/amazon/kepler/graphics/IDisplayController.h>
+#include <apmf/iface/com/amazon/kepler/graphics/IDisplayManager.h>
 #include <apmf/iface/com/amazon/kepler/graphics/IGraphicsModule.h>
 #include <apmf/iface/com/amazon/kepler/graphics/IMediaSurface.h>
+#include <apmf/iface/com/amazon/kepler/graphics/LlmState.h>
 #include <apmf/iface/com/amazon/kepler/graphics/PresentResult.h>
 #include <apmf/iface/com/amazon/kepler/media_descriptor/CodecMimeType.h>
 #include <apmf/iface/com/amazon/kepler/media_descriptor/IMediaConfig.h>
@@ -275,6 +281,29 @@ std::vector<apmf::Ptr<buffer::IBufferGroup>> inputBuffers(
     throw std::runtime_error("no input buffers: " + error);
 }
 
+// Asks the TV for its game mode, and says what else it can do.
+void prepareDisplay(const apmf::Ptr<graphics::IDisplayController>& controller) {
+    try {
+        const auto display = controller->getPrimaryDisplay();
+        const auto config = display->getCurrentConfig();
+        std::string text = "display " + std::to_string(config->getNativeWidthInPixels()) + "x" +
+                           std::to_string(config->getNativeHeightInPixels()) + " at " +
+                           std::to_string(display->getCurrentRefreshRateInMillihertz()) + " mHz, HDR types";
+        for (const auto& t : config->getSupportedHdrType()) text += " " + std::to_string(t.value);
+        const bool gameMode = display->isLowLatencyModeSupported();
+        text += gameMode ? ", has a game mode" : ", no game mode";
+        text += ", state " + std::to_string(display->getLowLatencyModeState().value);
+        log(text);
+        if (!gameMode) return;
+        if (const auto manager = display.TryQueryInterface<graphics::IDisplayManager>()) {
+            manager->setLowLatencyModeState(graphics::LlmState::LLM_ON);
+            log("asked for the game mode");
+        }
+    } catch (const std::exception& e) {
+        log(std::string("display: ") + e.what());
+    }
+}
+
 }  // namespace
 
 VideoOutput::VideoOutput(int64_t window, Codec codec, unsigned width, unsigned height, unsigned fps)
@@ -284,6 +313,7 @@ VideoOutput::VideoOutput(int64_t window, Codec codec, unsigned width, unsigned h
     auto& p = *pipeline_;
     const auto module = component<graphics::IGraphicsModule>("/com.amazon.kepler.graphics");
     p.controller = module->createDisplayControllerForSystemClients(nullptr);
+    prepareDisplay(p.controller);
     p.surface = module->createMediaSurface(p.controller, window);
     p.releases = apmf::Ptr<Releases>::Make(std::weak_ptr<Pipeline>(pipeline_));
     p.releaseSubscription = p.surface->addBufferReleaseListener(p.releases);
