@@ -1,5 +1,20 @@
 package org.helloidea.openremoteplay
 
+import android.app.Activity
+import android.view.KeyEvent
+import android.widget.EditText
+
+/**
+ * The controller's cross presses what the focus is on. Android does that by itself for most
+ * controllers but not for all, and wants a press first if the screen was touched before.
+ */
+fun Activity.choose(event: KeyEvent): Boolean {
+    val at = currentFocus
+    if (event.keyCode != KeyEvent.KEYCODE_BUTTON_A || at == null || at is EditText) return false
+    if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) at.performClick()
+    return true
+}
+
 /** The state of a PS5 controller, numbered as in core/include/rp/session.h. */
 class Pad {
     var buttons = 0
