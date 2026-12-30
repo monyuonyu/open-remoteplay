@@ -16,4 +16,8 @@ change, with `-DRP_SANITIZE=ON`. Anything that reads from the network needs a
 test that feeds it damaged data. To see how something holds up when packets go
 missing, use `DROP=12 tools/capture.py 10 out.h265 hevc 1080 60`.
 
+**Translations** are in `translations/`, one file for each language, with the English text as the key.
+After changing one, run `tools/translate.py`: it makes the files for every platform. Only English and Japanese
+have been read by somebody who speaks the language, so corrections are very welcome.
+
 By contributing you agree that your work is licensed under AGPL-3.0.

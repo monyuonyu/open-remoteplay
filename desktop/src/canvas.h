@@ -6,6 +6,8 @@
 #include <unordered_map>
 #include <vector>
 
+#include "rp/language.h"
+
 namespace rp {
 
 struct Colour {
@@ -31,7 +33,7 @@ public:
     Canvas& operator=(const Canvas&) = delete;
 
     // Whether there's a font on this computer to write Japanese with.
-    bool canWriteJapanese();
+    bool canWrite(Language language);
 
     void begin();  // looks at how large the window is by now
     void forget();  // what the graphics card has lost

@@ -94,7 +94,7 @@ App::App(Backend& backend, Options options)
     // Pictures are drawn as they come; waiting for the display would add delay.
     SDL_SetRenderVSync(renderer_, 0);
     canvas_ = std::make_unique<Canvas>(renderer_);
-    if (language() == Language::Japanese && !canvas_->canWriteJapanese()) setLanguage(Language::English);
+    if (!canvas_->canWrite(language())) setLanguage(Language::English);
     ui_ = std::make_unique<Ui>(*canvas_);
     SDL_AddEventWatch(whileResizing, this);
     show(config_ ? Page::Home : Page::Welcome);

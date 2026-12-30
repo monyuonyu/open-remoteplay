@@ -37,5 +37,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - run: tools/translate.py --check
       - run: cd native && npm ci && npx tsc -p tsconfig.json
       - run: cd app && npm ci && npx tsc --noEmit && npx eslint src --ext .ts,.tsx --quiet && npx jest

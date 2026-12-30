@@ -19,7 +19,7 @@ object Native {
     const val CONNECTED = 4  // all but the picture
 
     /** What the messages from there are in. */
-    external fun speak(japanese: Boolean)
+    external fun speak(language: String)
     /** The PS5s that answer. */
     external fun search(address: String, ms: Int): Array<String>
     external fun wake(address: String, key: String)
@@ -52,7 +52,7 @@ fun Context.hasTouch() = packageManager.hasSystemFeature(PackageManager.FEATURE_
     !packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
 
 /** The messages from C++ in the language that this app's own are in. */
-fun Context.speak() = Native.speak(getString(R.string.language) == "ja")
+fun Context.speak() = Native.speak(getString(R.string.language))
 
 /** The device's own HEVC decoder. Asked for just any, Android can pick one that runs on the processor. */
 fun hardwareDecoder(): String {

@@ -55,6 +55,11 @@ for language in ja en; do
   photo $language setup-account 4 -setup
   for scene in afar failed panel; do photo $language $scene 5 -pretend -scene $scene; done
 done
+# The longest words and the other letters, where there's the least room.
+for language in de fr ko zh-Hans zh-Hant; do
+  photo $language home 5 -pretend -power on
+  photo $language failed 4 -pretend -scene failed
+done
 xcrun simctl shutdown "$device"
 
 size=pad

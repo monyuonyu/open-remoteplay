@@ -235,8 +235,9 @@ extern "C" JNIEXPORT jint JNI_OnLoad(JavaVM* vm, void*) {
     return JNI_VERSION_1_6;
 }
 
-NATIVE(void, speak)(JNIEnv*, jobject, jboolean japanese) {
-    setLanguage(japanese ? Language::Japanese : Language::English);
+NATIVE(void, speak)(JNIEnv* env, jobject, jstring name) {
+    Language l;
+    if (languageOf(native(env, name), l)) setLanguage(l);
 }
 
 // Each console as "address\nstate\nid\nname".

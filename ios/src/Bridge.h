@@ -21,7 +21,7 @@ typedef NS_ENUM(NSInteger, RPEvent) { RPEventConnected, RPEventPlaying, RPEventE
 
 // Most of these take seconds: call them off the main thread.
 @interface RPRemote : NSObject
-+ (void)speakJapanese:(BOOL)japanese;
++ (void)speak:(NSString*)language;
 + (NSArray<RPConsole*>*)searchAt:(NSString*)address seconds:(double)seconds;
 + (void)wake:(NSString*)address key:(NSString*)key;
 + (nullable RPKeys*)registerAt:(NSString*)address account:(NSData*)account pin:(NSString*)pin error:(NSError**)error;

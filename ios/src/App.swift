@@ -6,7 +6,7 @@ struct OpenRemoteplay: App {
 
     init() {
         Trial.prepare()
-        RPRemote.speakJapanese(Bundle.main.preferredLocalizations.first == "ja")
+        RPRemote.speak(Bundle.main.preferredLocalizations.first ?? "en")
     }
 
     var body: some Scene {

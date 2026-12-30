@@ -108,6 +108,18 @@ int main() {
         CHECK(std::string(describe(RegisterError::BadPin)) == "Enter the number as eight digits");
         setLanguage(Language::Japanese);
         CHECK(std::string(describe(RegisterError::BadPin)) == "番号は8桁の数字で入れてください");
+        setLanguage(Language::German);
+        CHECK(std::string(describe(RegisterError::BadPin)) == "Gib die Nummer mit acht Ziffern ein");
+        CHECK(std::string(say("Not in the table", "表にない")) == "Not in the table");
+        const auto is = [](const char* name, Language wanted) {
+            Language l{};
+            return languageOf(name, l) && l == wanted;
+        };
+        CHECK(is("zh-Hant-HK", Language::ChineseTraditional) && is("zh_TW", Language::ChineseTraditional));
+        CHECK(is("zh-CN", Language::ChineseSimplified) && is("zh-Hans-HK", Language::ChineseSimplified) && is("zh", Language::ChineseSimplified));
+        CHECK(is("pt_BR", Language::Portuguese) && is("de", Language::German) && is("ko-KR", Language::Korean) && is("en-", Language::English));
+        Language none{};
+        CHECK(!languageOf("ru-RU", none) && !languageOf("", none));
         setLanguage(Language::English);
     }
     {

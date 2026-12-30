@@ -202,16 +202,16 @@ void Canvas::shade(Colour top, Colour bottom) {
 
 // --- Text --------------------------------------------------------------------
 
-bool Canvas::canWriteJapanese() {
-    if (fonts_[0].empty()) fonts_[0] = systemFonts(true, false);
-    const bool can = !fonts_[0].empty() && fonts_[0][0]->has(0x3042);
+bool Canvas::canWrite(Language language) {
+    if (fonts_[0].empty()) fonts_[0] = systemFonts(language, false);
+    const bool can = !fonts_[0].empty() && fonts_[0][0]->has(letterOf(language));
     if (!can) fonts_[0].clear();
     return can;
 }
 
 Font* Canvas::fontWith(uint32_t letter, bool bold) {
     auto& fonts = fonts_[bold];
-    if (fonts.empty()) fonts = systemFonts(language() == Language::Japanese, bold);
+    if (fonts.empty()) fonts = systemFonts(language(), bold);
     for (const auto& f : fonts)
         if (f->has(static_cast<int>(letter))) return f.get();
     ++unwritten_;

@@ -166,7 +166,7 @@ if [ "$kind" = phone ]; then
     try_language en; try_language ja
     adb shell wm size 720x1280; adb shell wm density 320
     kind=small
-    for lang in en ja; do
+    for lang in en ja de fr ko zh-CN zh-TW; do
         adb shell cmd locale set-app-locales $app --user 0 --locales $lang
         echo "<map>$registered</map>" | configure
         home; screen 1-home 4

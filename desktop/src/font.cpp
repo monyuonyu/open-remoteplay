@@ -12,18 +12,26 @@ namespace {
 
 struct Place { std::string path; int index = 0; };  // some files hold several fonts
 
-std::vector<Place> places(bool japanese, bool bold) {
+std::vector<Place> places(Language language, bool bold) {
+    std::vector<Place> own;  // for the languages of East Asia besides Japanese
 #if defined(_WIN32)
     const char* const windows = std::getenv("WINDIR");
     const auto folder = std::string(windows ? windows : "C:\\Windows") + "\\Fonts\\";
     const std::vector<Place> latin = {{folder + (bold ? "segoeuib.ttf" : "segoeui.ttf")}, {folder + "arial.ttf"}};
     const std::vector<Place> kana = {{folder + (bold ? "YuGothB.ttc" : "YuGothM.ttc")}, {folder + (bold ? "meiryob.ttc" : "meiryo.ttc")},
                                      {folder + "msgothic.ttc"}};
+    if (language == Language::ChineseSimplified) own = {{folder + (bold ? "msyhbd.ttc" : "msyh.ttc")}, {folder + "simsun.ttc"}};
+    if (language == Language::ChineseTraditional) own = {{folder + (bold ? "msjhbd.ttc" : "msjh.ttc")}, {folder + "mingliu.ttc"}};
+    if (language == Language::Korean) own = {{folder + (bold ? "malgunbd.ttf" : "malgun.ttf")}, {folder + "gulim.ttc"}};
 #elif defined(__APPLE__)
     const std::string folder = "/System/Library/Fonts/";
     const std::vector<Place> latin = {{folder + "Helvetica.ttc", bold ? 1 : 0}, {folder + "Supplemental/Arial.ttf"}};
     const std::vector<Place> kana = {{folder + (bold ? "ヒラギノ角ゴシック W6.ttc" : "ヒラギノ角ゴシック W3.ttc")},
                                      {folder + "Supplemental/Arial Unicode.ttf"}, {"/Library/Fonts/Arial Unicode.ttf"}};
+    const Place unicode = {folder + "Supplemental/Arial Unicode.ttf"};
+    if (language == Language::ChineseSimplified) own = {{folder + "Hiragino Sans GB.ttc", bold ? 2 : 0}, {folder + "STHeiti Medium.ttc", 1}, unicode};
+    if (language == Language::ChineseTraditional) own = {{folder + "STHeiti Medium.ttc"}, unicode};
+    if (language == Language::Korean) own = {{folder + "AppleSDGothicNeo.ttc", bold ? 6 : 0}, unicode};
 #else
     const auto ask = [&](const char* language) {
         std::vector<Place> found;
@@ -42,6 +50,9 @@ std::vector<Place> places(bool japanese, bool bold) {
         return found;
     };
     auto latin = ask("en"), kana = ask("ja");
+    if (language == Language::ChineseSimplified) own = ask("zh-cn");
+    if (language == Language::ChineseTraditional) own = ask("zh-tw");
+    if (language == Language::Korean) own = ask("ko");
     const std::string folder = "/usr/share/fonts/";
     for (const char* f : {"truetype/dejavu/DejaVuSans.ttf", "TTF/DejaVuSans.ttf", "dejavu-sans-fonts/DejaVuSans.ttf"})
         latin.push_back({folder + f});
@@ -49,10 +60,9 @@ std::vector<Place> places(bool japanese, bool bold) {
                           "truetype/droid/DroidSansFallbackFull.ttf"})
         kana.push_back({folder + f});
 #endif
-    auto all = japanese ? kana : latin;
-    const auto& others = japanese ? latin : kana;
-    all.insert(all.end(), others.begin(), others.end());
-    return all;
+    const bool japanese = language == Language::Japanese;
+    for (const auto* more : {japanese ? &kana : &latin, japanese ? &latin : &kana}) own.insert(own.end(), more->begin(), more->end());
+    return own;
 }
 
 std::unique_ptr<Font> load(const Place& p) {
@@ -72,24 +82,35 @@ std::unique_ptr<Font> load(const Place& p) {
 
 }  // namespace
 
-std::vector<std::unique_ptr<Font>> systemFonts(bool japanese, bool bold) {
+int letterOf(Language language) {
+    switch (language) {
+        case Language::Japanese: return 0x3042;
+        case Language::ChineseSimplified: return 0x8bbe;
+        case Language::ChineseTraditional: return 0x8a2d;
+        case Language::Korean: return 0xd55c;
+        default: return 'A';
+    }
+}
+
+// The name of a PS5 may be in Japanese whatever the language is.
+std::vector<std::unique_ptr<Font>> systemFonts(Language language, bool bold) {
     constexpr int kLatin = 'A', kKana = 0x3042;
     std::vector<std::unique_ptr<Font>> fonts;
     bool latin = false, kana = false;
-    for (const auto& p : places(japanese, bold)) {
+    for (const auto& p : places(language, bold)) {
         // Some kinds can't be read, such as variable ones with PostScript outlines.
         auto font = load(p);
         if (!font) continue;
         const bool a = font->has(kLatin), b = font->has(kKana);
         // The first one has to do for the language itself, and another fills in.
-        const bool wanted = fonts.empty() ? (japanese ? b && a : a) : (a && !latin) || (b && !kana);
+        const bool wanted = fonts.empty() ? a && font->has(letterOf(language)) : (a && !latin) || (b && !kana);
         if (!wanted) continue;
         latin |= a;
         kana |= b;
         fonts.push_back(std::move(font));
         if (latin && kana) break;
     }
-    if (fonts.empty() && japanese) return systemFonts(false, bold);
+    if (fonts.empty() && language != Language::English) return systemFonts(Language::English, bold);
     return fonts;
 }
 

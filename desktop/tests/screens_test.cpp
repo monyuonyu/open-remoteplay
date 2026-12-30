@@ -446,6 +446,50 @@ void controller(Tester& t) {
     SDL_DetachVirtualJoystick(id);
 }
 
+// The other languages: that there are fonts for them, no letter is missing, and to see whether the words fit.
+void languages() {
+    const std::pair<const char*, Language> all[] = {
+        {"zh-Hans", Language::ChineseSimplified}, {"zh-Hant", Language::ChineseTraditional}, {"ko", Language::Korean},
+        {"de", Language::German}, {"fr", Language::French}, {"es", Language::Spanish}, {"pt", Language::Portuguese}, {"it", Language::Italian}};
+    for (const auto& [name, l] : all) {
+        setLanguage(l);
+        Tester t;
+        t.prefix = name;
+        t.open();
+        if (language() != l) {  // no font for it, so it's in English
+#ifdef __linux__
+            CHECK(language() == l);
+#endif
+            std::fprintf(stderr, "no font for %s here\n", name);
+            continue;
+        }
+        t.rest(300);
+        t.photo("home");
+        SDL_SetWindowSize(t.app->window(), 480, 320);
+        t.rest(200);
+        t.photo("home-small");
+        SDL_SetWindowSize(t.app->window(), 1120, 700);
+        t.rest(200);
+        CHECK(t.click(say("Keys", "")));
+        t.photo("keys");
+        t.press(SDL_SCANCODE_ESCAPE);
+        CHECK(t.click(say("Set up again", "")));
+        t.rest(200);
+        t.photo("set-up");
+        t.press(SDL_SCANCODE_ESCAPE);
+        if (t.app->page() != App::Page::Home) t.press(SDL_SCANCODE_ESCAPE);
+        CHECK(t.click(say("Play", "")) && t.until([&] { return t.app->playing(); }));
+        t.press(SDL_SCANCODE_F1);
+        t.rest(200);
+        t.photo("panel");
+        for (int i = 0; i < 2 && t.app->page() != App::Page::Home; ++i) t.press(SDL_SCANCODE_ESCAPE);  // the panel first
+        t.fake.state = 0;
+        CHECK(t.app->page() == App::Page::Home && t.click(say("Play", "")));
+        CHECK(t.until([&] { return t.app->ui().find(say("Try again", "")) != nullptr; }));
+        t.photo("not-found");
+    }
+}
+
 // As from a script: it plays at once, and quits after that.
 void byArguments(Tester& t) {
     App::Options o;
@@ -501,6 +545,7 @@ int main(int argc, char** argv) {
             controller(t);
             byArguments(t);
         }
+        if (l == Language::English) languages();
         std::error_code ignored;
         std::filesystem::remove_all(home_, ignored);
     }

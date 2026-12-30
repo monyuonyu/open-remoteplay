@@ -21,7 +21,7 @@ export type EventType = 'stage' | 'playing' | 'times' | 'ended';
 
 export interface RemotePlay extends KeplerTurboModule {
   load(): Saved;
-  setJapanese(on: boolean): void;
+  setLanguage(name: string): void;
   /** The number of a PSN account, in decimal. False if it can't be one. */
   saveAccount(number: string): boolean;
   saveMeter(on: boolean): void;

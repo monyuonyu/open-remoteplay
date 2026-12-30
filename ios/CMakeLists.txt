@@ -13,7 +13,8 @@ add_subdirectory(${ROOT}/third_party/opus opus EXCLUDE_FROM_ALL)
 file(STRINGS ${ROOT}/VERSION RP_VERSION LIMIT_COUNT 1)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${ROOT}/VERSION)
 
-set(RESOURCES src/Assets.xcassets src/en.lproj src/ja.lproj ${ROOT}/tools/certs/comodo-rsa-dv.pem ${ROOT}/LICENSE)
+set(RESOURCES src/Assets.xcassets src/en.lproj src/ja.lproj src/zh-Hans.lproj src/zh-Hant.lproj src/ko.lproj src/de.lproj src/fr.lproj src/es.lproj src/pt-BR.lproj src/it.lproj
+  ${ROOT}/tools/certs/comodo-rsa-dv.pem ${ROOT}/LICENSE)
 if(EXISTS ${ROOT}/THIRD-PARTY.md)
   list(APPEND RESOURCES ${ROOT}/THIRD-PARTY.md)
 endif()

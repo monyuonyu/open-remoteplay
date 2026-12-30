@@ -7,7 +7,8 @@ What has been tried on real devices, and what hasn't, is in the
 - Up to 1080p at 60 frames a second, decoded by the device's own hardware
 - *Least* finds the least data that still plays, by itself
 - On Android, playing away from home without a VPN
-- English and Japanese
+- In ten languages: English, Japanese, Chinese (simplified and traditional), Korean, German, French, Spanish, Portuguese and Italian.
+  All but the first two were translated by an AI and not yet looked over by a native speaker: corrections to `translations/` are welcome
 
 **Not yet tried with a PS5: Windows, macOS and iOS.** Please
 [tell us how it goes](https://github.com/monyuonyu/open-remoteplay/issues).

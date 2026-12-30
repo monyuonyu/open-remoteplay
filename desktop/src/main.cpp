@@ -31,9 +31,12 @@ void chooseLanguage() {
     int count = 0;
     SDL_Locale** const locales = SDL_GetPreferredLocales(&count);
     for (int i = 0; i < count; ++i) {
-        const std::string l = locales[i]->language ? locales[i]->language : "";
-        if (l == "ja") setLanguage(Language::Japanese);
-        if (l == "ja" || l == "en") break;
+        const std::string name = std::string(locales[i]->language ? locales[i]->language : "") + "-" +
+                                 (locales[i]->country ? locales[i]->country : "");
+        Language l;
+        if (!languageOf(name, l)) continue;
+        setLanguage(l);
+        break;
     }
     SDL_free(locales);
 }

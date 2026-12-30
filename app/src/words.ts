@@ -1,4 +1,6 @@
-// What's on the screen, in the language of the TV: Japanese, or else English.
+// What's on the screen, in the language of the TV. English and Japanese are here, the others come from translations/.
+import {translations} from './translations';
+
 const en = {
   play: 'Play',
   quality: 'Quality',
@@ -41,11 +43,11 @@ const en = {
   busy: 'At home · the connection is busy, so the quality is lower for now',
   adjusting: 'Adjusting the quality…',
   meter: 'Always show data use',
-  yes: 'On',
-  no: 'Off',
+  yes: 'Yes',
+  no: 'No',
   again: 'Search again',
 };
-type Words = typeof en;
+export type Words = typeof en;
 
 const ja: Words = {
   play: '遊ぶ',
@@ -101,5 +103,13 @@ const locale = (): string => {
     return 'en';
   }
 };
-export const japanese = locale().toLowerCase().startsWith('ja');
-export const words: Words = japanese ? ja : en;
+// As languageOf() in core/src/language.cpp, which takes the name of what's chosen here.
+const choose = (name: string): string => {
+  const l = name.toLowerCase().replace(/_/g, '-');
+  if (l.startsWith('zh')) return !l.includes('hans') && /hant|-tw|-hk|-mo/.test(l) ? 'zh-Hant' : 'zh-Hans';
+  if (l.startsWith('pt')) return 'pt-BR';
+  const first = l.split('-')[0];
+  return first === 'ja' || translations[first] ? first : 'en';
+};
+export const language = choose(locale());
+export const words: Words = language === 'ja' ? ja : translations[language] ?? en;

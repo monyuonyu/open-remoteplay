@@ -278,7 +278,10 @@ struct Paths : PathOpener {
 @end
 
 @implementation RPRemote
-+ (void)speakJapanese:(BOOL)japanese { setLanguage(japanese ? Language::Japanese : Language::English); }
++ (void)speak:(NSString*)language {
+    Language l;
+    if (languageOf(language.UTF8String, l)) setLanguage(l);
+}
 + (NSArray<RPConsole*>*)searchAt:(NSString*)address seconds:(double)seconds {
     SearchOptions o;
     if (address.length) o.targets = {address.UTF8String};

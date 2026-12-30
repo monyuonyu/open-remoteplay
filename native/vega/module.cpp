@@ -78,7 +78,7 @@ void RemotePlay::aggregateMethods(tm::MethodAggregator<tm::KeplerTurboModule>& m
     m.addMethod("saveQuality", &RemotePlay::saveQuality);
     m.addMethod("note", &RemotePlay::note);
     m.addMethod("setListener", &RemotePlay::setListener);
-    m.addMethod("setJapanese", &RemotePlay::setJapanese);
+    m.addMethod("setLanguage", &RemotePlay::setLanguage);
     m.addMethod("saveAccount", &RemotePlay::saveAccount);
     m.addMethod("saveMeter", &RemotePlay::saveMeter);
     m.addMethod("searchConsoles", &RemotePlay::searchConsoles);
@@ -100,7 +100,10 @@ tm::JSObject RemotePlay::load() {
     return out;
 }
 
-void RemotePlay::setJapanese(bool on) { setLanguage(on ? Language::Japanese : Language::English); }
+void RemotePlay::setLanguage(std::string name) {
+    Language l;
+    if (languageOf(name, l)) rp::setLanguage(l);
+}
 
 bool RemotePlay::saveAccount(std::string number) {
     uint64_t value = 0;

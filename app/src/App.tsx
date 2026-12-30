@@ -4,7 +4,7 @@ import {type GamepadEvent, useGamepadEventHandler} from '@amazon-devices/react-n
 import {KeplerVideoSurfaceView} from '@amazon-devices/react-native-w3cmedia';
 import native, {type FoundConsole, type Saved} from 'remoteplay-native';
 
-import {japanese, words} from './words';
+import {language, words} from './words';
 import {applyEvent, Button, restingPad, wantsToLeave} from './pad';
 
 // The console sends each picture at the rate it's asked for, so a higher rate
@@ -407,8 +407,8 @@ const Game = ({quality, meter, onLeave, lastCircle}: {
 
 export const App = () => {
   const [saved, setSaved] = useState<Saved>(() => {
-    native.setJapanese(japanese);
-    native.note(`language ${japanese ? 'Japanese' : 'English'}`);
+    native.setLanguage(language);
+    native.note(`language ${language}`);
     return native.load();
   });
   const [page, setPage] = useState<'home' | 'account' | 'register' | 'game'>(

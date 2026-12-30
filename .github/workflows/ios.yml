@@ -50,7 +50,7 @@ jobs:
           cmake --build build/device --config Release --target OpenRemoteplay -- -quiet CODE_SIGNING_ALLOWED=NO
           built=$(find build/device -name OpenRemoteplay.app -type d | head -1)
           [ "$(plutil -extract CFBundleShortVersionString raw "$built/Info.plist")" = "$(cat VERSION)" ]
-          ls "$built"/{en,ja}.lproj/Localizable.strings "$built/comodo-rsa-dv.pem"
+          ls "$built"/{en,ja,zh-Hans,zh-Hant,ko,de,fr,es,pt-BR,it}.lproj/Localizable.strings "$built/comodo-rsa-dv.pem"
           mkdir Payload && cp -R "$built" Payload/
           zip -qry open-remoteplay-unsigned.ipa Payload
       - if: always()
