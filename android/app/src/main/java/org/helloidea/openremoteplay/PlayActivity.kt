@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.VibrationEffect
+import android.util.Log
 import android.view.Gravity
 import android.view.InputDevice
 import android.view.KeyEvent
@@ -184,7 +185,7 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
         if (home) show { go(1) }
         began = bitRate()
         val started = Native.start(picture.holder.surface, address, key, saved.getString("session", "")!!,
-            bitRate(), hardwareDecoder(), ::onEvent, paths)
+            bitRate(), thrifty(), hardwareDecoder(), ::onEvent, paths)
         if (started == 0L) {
             fail("接続を始められませんでした")
             return
@@ -215,6 +216,31 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
         return !now.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) || now.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ||
             now.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
     }
+
+    /** Where to begin looking for the least data: a little above what was enough the last time. 0 for the other qualities. */
+    private fun thrifty(): Int {
+        if (saved.getInt("kbps", 15000) != qualities[0].kbps) return 0
+        val enough = saved.getInt("enough", 0)
+        return if (enough == 0) 3000 else (enough * 5 / 4).coerceIn(1200, 6000)
+    }
+
+    /** What was enough goes on to the next time. Now and then a scene wants more than the console gives by itself. */
+    private fun learn(line: IntArray) {
+        if (saved.getInt("kbps", 15000) != qualities[0].kbps || line[3] == 0) return
+        // Slowly down, since the next scene may be another one, and up at once.
+        val old = saved.getInt("enough", line[3])
+        val new = if (line[3] > old) line[3] else old - (old - line[3]) / 20
+        if (new != saved.getInt("enough", 0)) saved.edit().putInt("enough", new).apply()
+        val at = System.nanoTime()
+        if (line[4] == 0 || at - renewed < 120_000_000_000L) return
+        renewed = at
+        Log.i("RemotePlay", "too little data for this scene; starting again from $new")
+        steps.quiet = true
+        badge.translationY = belowTouchpad()
+        badge.hold(away(), "画質を整えています…")
+        again()
+    }
+    private var renewed = 0L
 
     /** A mobile network rarely holds more, and slowing down takes the console a few seconds. */
     private fun bitRate(): Int {
@@ -270,7 +296,7 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
     }
 
     /** The console has come down to less than half of what it was allowed. */
-    private fun narrow(line: IntArray) = line[1] in 1 until bitRate() / 2
+    private fun narrow(line: IntArray) = thrifty() == 0 && line[1] in 1 until bitRate() / 2
 
     private var began = 0  // the bit rate this session was started with, which it can't go beyond
     private var before = 0
@@ -311,7 +337,7 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
         panel.mark(q.kbps)
         if (q.kbps < old) {
             synchronized(lock) { if (player != 0L) Native.limit(player, bitRate()) }
-        } else if (bitRate() > old || began <= 2000) {
+        } else {
             // The last picture stays where it is meanwhile.
             panel.hide()
             steps.quiet = true
@@ -328,6 +354,7 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
             val now = narrow(line)
             if (now != wasNarrow) showLine()
             wasNarrow = now
+            learn(line)
             main.postDelayed(this, 2000)
         }
     }

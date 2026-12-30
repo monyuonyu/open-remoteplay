@@ -19,7 +19,7 @@ object Native {
     external fun search(address: String, ms: Int): Array<String>
     external fun wake(address: String, key: String)
     external fun register(address: String, account: ByteArray, pin: String): String
-    external fun start(surface: Surface, address: String, key: String, session: String, kbps: Int, decoder: String, listener: Listener, paths: Paths?): Long
+    external fun start(surface: Surface, address: String, key: String, session: String, kbps: Int, thrifty: Int, decoder: String, listener: Listener, paths: Paths?): Long
 
     /** Opens paths to a console that's far away. Each may take long, is called on a thread of its own, and gives a socket or -1. */
     interface Paths {

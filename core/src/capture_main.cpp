@@ -111,6 +111,11 @@ int main(int argc, char** argv) {
     if (argc > 6) s.fps = static_cast<unsigned>(std::atoi(argv[6]));
 
     if (const char* const rate = std::getenv("KBPS")) s.bitrateKbps = static_cast<unsigned>(std::atoi(rate));
+    if (const char* const thrift = std::getenv("THRIFT")) {  // from that many kbit/s
+        s.limit(StreamSettings::kLeastKbps);
+        s.bitrateKbps = static_cast<unsigned>(std::atoi(thrift));
+        s.thrifty = true;
+    }
     if (std::getenv("LEAST")) s.limit(StreamSettings::kLeastKbps);  // as the apps do it
     if (const char* const drop = std::getenv("DROP")) s.dropOneIn = static_cast<unsigned>(std::atoi(drop));
 

@@ -34,6 +34,7 @@ struct StreamSettings {
         fps = 30;
     }
     static constexpr unsigned kLeastKbps = 2000;
+    bool thrifty = false;  // look for the least that will do, starting from bitrateKbps
     unsigned dropOneIn = 0;  // for tests: ignore one stream packet in this many
 };
 
@@ -86,6 +87,8 @@ struct Statistics {
     uint64_t assemblyMicros = 0;  // total, from a frame's first packet to its delivery
     uint64_t assemblyMicrosMax = 0;
     double roundTripMs = 0, queueMs = 0;  // the second is what of it was spent waiting on the way
+    unsigned enoughKbps = 0;  // when thrifty: the least that did, to begin with next time
+    bool stuck = false;       // when thrifty: it takes a new session to get enough again
     unsigned targetKbps = 0;  // what the console allows itself by now
 };
 

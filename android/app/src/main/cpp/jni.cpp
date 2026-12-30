@@ -73,8 +73,8 @@ struct Player : SessionListener {
         if (now - told > std::chrono::seconds(5)) {
             told = now;
             const auto s = session.statistics();
-            RP_LOG("%llu kbit/s, target %u, lost %llu, unusable %llu, whole pictures %llu, largest %zu bytes, queue %.0f ms",
-                   static_cast<unsigned long long>((s.bytes - last.bytes) * 8 / 5000), s.targetKbps,
+            RP_LOG("%llu kbit/s, target %u, enough %u, lost %llu, unusable %llu, whole pictures %llu, largest %zu bytes, queue %.0f ms",
+                   static_cast<unsigned long long>((s.bytes - last.bytes) * 8 / 5000), s.targetKbps, s.enoughKbps,
                    static_cast<unsigned long long>(s.lost - last.lost), static_cast<unsigned long long>(s.skipped - last.skipped),
                    static_cast<unsigned long long>(s.keyframes - last.keyframes), largest, s.queueMs);
             last = s;
@@ -242,7 +242,7 @@ NATIVE(jstring, register)(JNIEnv* env, jobject, jstring address, jbyteArray acco
 }
 
 NATIVE(jlong, start)(JNIEnv* env, jobject, jobject surface, jstring address, jstring key, jstring session,
-                     jint kbps, jstring decoder, jobject listener, jobject paths) {
+                     jint kbps, jint thrifty, jstring decoder, jobject listener, jobject paths) {
     Credentials c;
     c.registKey = native(env, key);
     ANativeWindow* const window = ANativeWindow_fromSurface(env, surface);
@@ -250,6 +250,10 @@ NATIVE(jlong, start)(JNIEnv* env, jobject, jobject surface, jstring address, jst
     StreamSettings s;
     s.codec = Codec::Hevc;
     s.limit(static_cast<unsigned>(kbps));
+    if (thrifty > 0) {  // where to begin looking for the least that will do
+        s.thrifty = true;
+        s.bitrateKbps = static_cast<unsigned>(thrifty);
+    }
     return reinterpret_cast<jlong>(new Player(env, listener, window, native(env, address), c, s,
                                               native(env, decoder),
                                               paths ? std::make_shared<JavaPaths>(env, paths) : nullptr));
@@ -289,13 +293,14 @@ NATIVE(void, limit)(JNIEnv*, jobject, jlong player, jint kbps) {
     reinterpret_cast<Player*>(player)->session.limit(static_cast<unsigned>(kbps));
 }
 
-// How the line does: ms that packets wait on the way, the console's limit in kbit/s, and the kilobytes so far.
+// How the line does: ms that packets wait on the way, the console's limit in kbit/s, the kilobytes so far;
+// when thrifty also the least that was enough, and whether it takes a new start to get that again.
 NATIVE(jintArray, line)(JNIEnv* env, jobject, jlong player) {
     const auto s = reinterpret_cast<Player*>(player)->session.statistics();
     const jint values[] = {static_cast<jint>(s.queueMs), static_cast<jint>(s.targetKbps),
-                           static_cast<jint>(s.bytes / 1000)};
-    const auto out = env->NewIntArray(3);
-    env->SetIntArrayRegion(out, 0, 3, values);
+                           static_cast<jint>(s.bytes / 1000), static_cast<jint>(s.enoughKbps), s.stuck ? 1 : 0};
+    const auto out = env->NewIntArray(5);
+    env->SetIntArrayRegion(out, 0, 5, values);
     return out;
 }
 

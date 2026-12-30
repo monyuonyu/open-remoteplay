@@ -19,6 +19,7 @@
 #include "line_watch.h"
 #include "takion.h"
 #include "text.h"
+#include "thrift.h"
 
 namespace rp {
 namespace {
@@ -577,6 +578,7 @@ private:
         const auto took = static_cast<uint64_t>(
             std::chrono::duration_cast<std::chrono::microseconds>(now - f.firstPacket).count());
         stats_.assemblyMicros += took;
+        if (settings_.thrifty && !key) arrivals_.push_back(double(took) / 1000);
         stats_.assemblyMicrosMax = std::max(stats_.assemblyMicrosMax, took);
         if (key) {
             shown_.clear();
@@ -670,7 +672,17 @@ private:
         if (now >= nextReport_) {
             nextReport_ = now + milliseconds(200);
             const auto came = takion_.packets(), lost = takion_.packetsLost();
-            line_.limit(limitKbps);
+            if (settings_.thrifty && now >= nextThrift_) {
+                nextThrift_ = now + seconds(1);
+                const auto missing = stats_.lost + stats_.skipped;
+                thrift_.update(std::move(arrivals_), static_cast<unsigned>(missing - missingBefore_), stats_.targetKbps);
+                arrivals_.clear();
+                missingBefore_ = missing;
+                stats_.enoughKbps = thrift_.enough();
+                stats_.stuck = thrift_.stuck();
+            }
+            const unsigned asked = limitKbps, thrifty = settings_.thrifty ? thrift_.limit() : 0;
+            line_.limit(asked && thrifty ? std::min(asked, thrifty) : std::max(asked, thrifty));
             line_.update(takion_.roundTrip(now), came - reported_, lost - std::min(lost, reportedLost_),
                          stats_.targetKbps, now);
             reported_ = came;
@@ -780,6 +792,10 @@ private:
     std::optional<uint16_t> nextAudio_;
     PadSender pad_;
     LineWatch line_;
+    Thrift thrift_{settings_.fps};
+    std::vector<double> arrivals_;  // of the pictures in this second, in ms
+    uint64_t missingBefore_ = 0;
+    Clock::time_point nextThrift_{};
     uint64_t reported_ = 0, reportedLost_ = 0;
     Clock::time_point nextHeartbeat_{}, nextReport_{}, lastHeard_{};
     Statistics stats_;

@@ -12,6 +12,7 @@
 #include "../src/reference.h"
 #include "../src/takion.h"
 #include "../src/text.h"
+#include "../src/thrift.h"
 #include "check.h"
 
 using namespace rp;
@@ -367,7 +368,7 @@ static void fullLine() {
     CHECK(!w.full() && report(32, 0) == 0);
     CHECK(report(32, 30, 2100) == 30 && report(32, 30, 2000) == 3);
     w.limit(5000);  // asked for less, on a line that's fine
-    CHECK(report(32, 0, 9000) == 10 && report(32, 0, 5500) == 0);
+    CHECK(report(32, 0, 9000) == 10 && report(32, 0, 5500) == 5 && report(32, 0, 5000) == 0);
     w.limit(0);
     CHECK(report(32, 0, 9000) == 0);
     // On a longer way for good, that becomes the measure after a while
@@ -375,8 +376,60 @@ static void fullLine() {
     CHECK(!w.full() && w.queue() == 0);
 }
 
+// A console that gives every picture its share of what it allows itself, and
+// leaves out those that take longer than there's time for.
+struct Encoder {
+    double target;
+    unsigned missing = 0;
+    std::vector<double> second(double scene) {
+        std::vector<double> out;
+        missing = 0;
+        for (int i = 0; i < 30; ++i) {
+            const double bits = scene * (0.8 + 0.4 * (i % 7) / 6) + 6000;  // spare data and headers don't shrink
+            const double ms = bits / target;
+            if (ms > 33) ++missing;
+            else out.push_back(ms);
+        }
+        return out;
+    }
+    void obey(unsigned limit) {
+        if (limit && target > limit) target *= 0.95;
+        else target += 15;  // it goes up slowly at best
+    }
+};
+
+static void leastData() {
+    // In a calm scene it comes down, and stays where nothing gets left out
+    Thrift t(30);
+    Encoder e{3000};
+    unsigned missing = 0;
+    for (int i = 0; i < 240; ++i) {
+        const auto a = e.second(14000);
+        missing += e.missing;
+        t.update(a, e.missing, static_cast<unsigned>(e.target));
+        e.obey(t.limit());
+    }
+    CHECK(missing == 0 && e.target < 1500 && e.target > 700 && !t.stuck());
+    // A lot begins to happen: it holds still, says when that isn't enough, and has learned
+    int waited = 0;
+    for (; waited < 30 && !t.stuck(); ++waited) {
+        const auto a = e.second(40000);
+        t.update(a, e.missing, static_cast<unsigned>(e.target));
+        CHECK(t.limit() == 0);
+        e.obey(t.limit());
+    }
+    CHECK(waited >= 8 && waited < 12 && t.enough() > e.target);
+    // A single picture lost by the radio changes nothing
+    Thrift r(30);
+    for (int i = 0; i < 20; ++i) r.update(std::vector<double>(29, 5), i % 3 == 0, 3000);
+    CHECK(r.limit() > 0 && !r.stuck());
+    r.update({}, 0, 3000);
+    r.update({5}, 0, 0);
+}
+
 int main() {
     controller();
+    leastData();
     fullLine();
     protocol();
     lostPictures();
