@@ -1,4 +1,6 @@
 #pragma once
+#include <optional>
+#include <cstdint>
 #include <atomic>
 #include <chrono>
 #include <memory>
@@ -16,6 +18,16 @@ struct StreamSettings {
     Codec codec = Codec::H264;
     unsigned width = 1920, height = 1080, fps = 60;
     unsigned bitrateKbps = 15000;
+    // For the least data, half the pictures: what they add up to depends on
+    // their number much more than on their size.
+    void limit(unsigned kbps) {
+        bitrateKbps = kbps;
+        if (kbps > kLeastKbps) return;
+        width = 1280;
+        height = 720;
+        fps = 30;
+    }
+    static constexpr unsigned kLeastKbps = 2000;  // with less, the console leaves out whole pictures
     unsigned dropOneIn = 0;  // for tests: ignore one stream packet in this many
 };
 
@@ -88,10 +100,23 @@ public:
     virtual void onEnded(Ending ending, const std::string& detail) { (void)ending; (void)detail; }
 };
 
+// For a console that isn't at home: opens direct paths to it, with the help
+// of PSN. Each is a UDP socket that's connected to the console, and becomes
+// the session's to close. Both calls may take their time, and return nothing
+// if there's no way through or stop() was called.
+class PathOpener {
+public:
+    virtual ~PathOpener() = default;
+    virtual std::optional<std::intptr_t> control() = 0;
+    virtual std::optional<std::intptr_t> stream() = 0;  // once the control connection is up
+    virtual void stop() = 0;  // from any thread
+};
+
 class Session {
 public:
+    // With `paths` the address is only what the console is told it's called.
     Session(std::string address, Credentials credentials, StreamSettings settings,
-            SessionListener& listener);
+            SessionListener& listener, std::shared_ptr<PathOpener> paths = nullptr);
     ~Session();
     Session(const Session&) = delete;
     Session& operator=(const Session&) = delete;

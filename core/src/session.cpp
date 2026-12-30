@@ -8,11 +8,13 @@
 #include <cstdio>
 #include <cstring>
 #include <deque>
+#include <future>
 #include <random>
 
 #include "bytes.h"
 #include "net.h"
 #include "reference.h"
+#include "control_link.h"
 #include "line_watch.h"
 #include "takion.h"
 #include "text.h"
@@ -107,8 +109,8 @@ const char* describe(Ending e) {
 class Session::Loop {
 public:
     Loop(std::string address, Credentials credentials, StreamSettings settings,
-         SessionListener& listener)
-        : address_(std::move(address)), credentials_(std::move(credentials)), settings_(settings),
+         SessionListener& listener, std::shared_ptr<PathOpener> paths)
+        : paths_(std::move(paths)), address_(std::move(address)), credentials_(std::move(credentials)), settings_(settings),
           listener_(listener), cipher_(Block{}, Block{}) {}
 
     void run() {
@@ -123,7 +125,10 @@ public:
         listener_.onEnded(ending_, detail_);
     }
 
-    void stop() { stop_.set(); }
+    void stop() {
+        stop_.set();
+        if (paths_) paths_->stop();
+    }
     void setPad(const PadState& pad) {
         {
             const std::lock_guard lock(mutex_);
@@ -156,7 +161,47 @@ private:
         return false;
     }
 
-    // --- The control connection, over TCP -------------------------------
+    // --- The control connection, over TCP or a path of its own ------------
+
+    // The path is opened by another thread, while this one keeps up with the console.
+    std::unique_ptr<net::Socket> openPath(std::optional<std::intptr_t> (PathOpener::*which)()) {
+        auto opened = std::async(std::launch::async, [this, which] {
+            auto path = (paths_.get()->*which)();
+            wake_.set();
+            return path;
+        });
+        const auto ready = [&] { return opened.wait_for(seconds(0)) == std::future_status::ready; };
+        pump(Clock::now() + seconds(60), ready);
+        if (!ready()) paths_->stop();
+        const auto path = opened.get();
+        std::unique_ptr<net::Socket> socket;
+        if (path) socket = std::make_unique<net::Socket>(static_cast<net::Handle>(*path), stop_);
+        else end(Ending::Unreachable, "no path");
+        return ended_ ? nullptr : std::move(socket);
+    }
+
+    std::optional<std::string> requestOverPath(const std::string& text, std::string& rest) {
+        std::string reply;
+        link_.send = [this](const uint8_t* p, size_t n) { net::send(control_->handle(), p, n); };
+        link_.onResponse = [&](const uint8_t* p, size_t n) { reply.assign(reinterpret_cast<const char*>(p), n); };
+        link_.onMessage = [this](const uint8_t* p, size_t n) {
+            controlIn_.insert(controlIn_.end(), p, p + n);
+            readControl();
+        };
+        std::random_device random;
+        link_.open(random(), static_cast<uint16_t>(0x1ff + random() % 0x5e00), Clock::now());
+        const auto until = Clock::now() + seconds(8);
+        if (pump(until, [&] { return link_.state() == ControlLink::State::Open; })) {
+            link_.request(text, Clock::now());
+            pump(until, [&] { return !reply.empty(); });
+        }
+        link_.onResponse = [](const uint8_t*, size_t) {};
+        const auto header = reply.find("\r\n\r\n");
+        if (header == std::string::npos) return std::nullopt;
+        rest = reply.substr(header + 4);
+        reply.resize(header + 4);
+        return reply;
+    }
 
     std::optional<std::string> request(std::unique_ptr<net::Socket>& socket, const std::string& path,
                                        const std::string& fields, std::string& rest) {
@@ -175,11 +220,11 @@ private:
         const auto text = "GET " + path + " HTTP/1.1\r\nHost: " + address_ + ":9295\r\n" +
                           "User-Agent: remoteplay Windows\r\n" + fields +
                           "Content-Length: 0\r\n\r\n";
-        if (!connect() || !socket->sendAll(text.data(), text.size(), deadline)) {
+        if (!paths_ && (!connect() || !socket->sendAll(text.data(), text.size(), deadline))) {
             end(Ending::Unreachable, path);
             return std::nullopt;
         }
-        auto reply = socket->readHeader(rest, deadline);
+        auto reply = paths_ ? requestOverPath(text, rest) : socket->readHeader(rest, deadline);
         if (!reply) {
             end(Ending::Unreachable, path + " no reply");
             return std::nullopt;
@@ -202,6 +247,7 @@ private:
     }
 
     bool openControl() {
+        if (paths_ && !(control_ = openPath(&PathOpener::control))) return false;
         std::string rest;
         Block nonce{};
         {
@@ -220,6 +266,10 @@ private:
                 if (found) std::copy(b->begin(), b->end(), nonce.begin());
             });
             if (!found) return end(Ending::Failed, "no nonce");
+        }
+        if (paths_) {  // the same path is used again, from the start
+            link_.finish(Clock::now());
+            pump(Clock::now() + seconds(3), [&] { return link_.state() == ControlLink::State::Finished; });
         }
         cipher_ = Cipher::forSession(nonce, credentials_.sessionKey);
 
@@ -269,7 +319,8 @@ private:
             const auto sealed = cipher_.encrypt(sentCount_++, body.data(), body.size());
             p.insert(p.end(), sealed.begin(), sealed.end());
         }
-        if (!control_->sendAll(p.data(), p.size(), Clock::now() + seconds(1)))
+        if (paths_) link_.sendMessage(p, Clock::now());
+        else if (!control_->sendAll(p.data(), p.size(), Clock::now() + seconds(1)))
             end(Ending::Lost, "control");
     }
 
@@ -286,12 +337,17 @@ private:
         uint8_t buffer[4096];
         for (;;) {
             const auto n = net::receive(control_->handle(), buffer, sizeof buffer);
+            if (n > 0 && paths_) {
+                link_.receive(buffer, static_cast<size_t>(n), Clock::now());
+                continue;
+            }
             if (n > 0) {
                 controlIn_.insert(controlIn_.end(), buffer, buffer + n);
                 continue;
             }
             const int e = net::lastError();
             if (n < 0 && net::interrupted(e)) continue;
+            if (paths_) break;  // it can only be missing
             if (n == 0 || !net::wouldBlock(e)) end(Ending::ConsoleEnded, "control closed");
             break;
         }
@@ -330,10 +386,11 @@ private:
     }
 
     bool openStream() {
-        udp_ = std::make_unique<net::Socket>(SOCK_DGRAM, &stop_);
+        udp_ = paths_ ? openPath(&PathOpener::stream) : std::make_unique<net::Socket>(SOCK_DGRAM, &stop_);
+        if (!udp_) return false;
         net::setOption(udp_->handle(), SO_RCVBUF, 1 << 20);  // a keyframe comes in one burst
         const auto to = net::parseAddress(address_, kStreamPort);
-        if (!udp_->connect(*to, Clock::now() + seconds(1))) return end(Ending::Unreachable, "UDP");
+        if (!paths_ && !udp_->connect(*to, Clock::now() + seconds(1))) return end(Ending::Unreachable, "UDP");
 
         takion_.send = [this](const uint8_t* p, size_t n) { net::send(udp_->handle(), p, n); };
         takion_.onMessage = [this](uint8_t type, const uint8_t* p, size_t n) { onMessage(type, p, n); };
@@ -538,6 +595,12 @@ private:
     }
 
     void timers(Clock::time_point now) {
+        if (paths_) {
+            link_.tick(now);
+            const auto state = link_.state();
+            if (state == ControlLink::State::Failed) end(streaming_ ? Ending::Lost : Ending::Unreachable, "control");
+            if (streaming_ && state == ControlLink::State::Finished) end(Ending::ConsoleEnded, "control");
+        }
         takion_.tick(now);
         assembler_.tick(now);
         if (takion_.state() == Takion::State::Failed) end(Ending::Lost, "no acknowledgement");
@@ -580,7 +643,7 @@ private:
     }
 
     Clock::time_point deadline() const {
-        auto due = takion_.deadline();
+        auto due = std::min(takion_.deadline(), link_.deadline());
         if (const auto a = assembler_.deadline()) due = std::min(due, *a);
         if (!streaming_) return due;
         due = std::min({due, nextHeartbeat_, nextReport_, pad_.deadline()});
@@ -628,6 +691,8 @@ private:
         Bytes headers;
     };
 
+    const std::shared_ptr<PathOpener> paths_;  // none at home
+    ControlLink link_;
     const std::string address_;
     const Credentials credentials_;
     const StreamSettings settings_;
@@ -670,8 +735,9 @@ private:
 };
 
 Session::Session(std::string address, Credentials credentials, StreamSettings settings,
-                 SessionListener& listener)
-    : loop_(std::make_unique<Loop>(std::move(address), std::move(credentials), settings, listener)) {}
+                 SessionListener& listener, std::shared_ptr<PathOpener> paths)
+    : loop_(std::make_unique<Loop>(std::move(address), std::move(credentials), settings, listener,
+                                   std::move(paths))) {}
 Session::~Session() { stop(); }
 void Session::start() {
     if (!thread_.joinable()) {

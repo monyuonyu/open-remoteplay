@@ -82,13 +82,21 @@ constexpr int kSendFlags = 0;
 inline void prepare() {}
 #endif
 
+inline void dontWait(Handle h) {
+#ifdef _WIN32
+    u_long on = 1;
+    ::ioctlsocket(h, FIONBIO, &on);
+#else
+    ::fcntl(h, F_SETFL, ::fcntl(h, F_GETFL) | O_NONBLOCK);
+#endif
+}
+
 inline Handle open(int type) {
     prepare();
     const Handle h = ::socket(AF_INET, type, 0);
     if (h == kNone) return h;
+    dontWait(h);
 #ifdef _WIN32
-    u_long on = 1;
-    ::ioctlsocket(h, FIONBIO, &on);
 #ifndef SIO_UDP_CONNRESET
 #define SIO_UDP_CONNRESET _WSAIOW(IOC_VENDOR, 12)
 #endif
@@ -98,7 +106,6 @@ inline Handle open(int type) {
         ::WSAIoctl(h, SIO_UDP_CONNRESET, &off, sizeof off, nullptr, 0, &unused, nullptr, nullptr);
     }
 #else
-    ::fcntl(h, F_SETFL, ::fcntl(h, F_GETFL) | O_NONBLOCK);
     ::fcntl(h, F_SETFD, FD_CLOEXEC);
 #ifdef SO_NOSIGPIPE
     const int on = 1;
@@ -163,6 +170,8 @@ class Socket {
 public:
     explicit Socket(int type, const Signal* stop = nullptr)
         : handle_(open(type)), stop_(stop ? stop->handle() : kNone) {}
+    // Takes over one that's already connected.
+    Socket(Handle handle, const Signal& stop) : handle_(handle), stop_(stop.handle()) { dontWait(handle_); }
     ~Socket() { if (handle_ != kNone) closeHandle(handle_); }
     Socket(const Socket&) = delete;
     Socket& operator=(const Socket&) = delete;
