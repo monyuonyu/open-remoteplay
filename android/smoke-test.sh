@@ -9,9 +9,13 @@ apk=${APK:-android/app/build/outputs/apk/debug/app-debug.apk}
 mkdir -p screens
 adb root > /dev/null; sleep 3; adb wait-for-device
 adb install -r "$apk"
+# Its explanation of full screens would cover them.
+adb shell settings put secure immersive_mode_confirmations confirmed
 adb logcat -c
 
-fail() { echo "FAILED: $1"; adb exec-out screencap -p > screens/failed.png || true; adb logcat -d > log.txt; grep -E "RemotePlay|AndroidRuntime|DEBUG" log.txt | tail -40; exit 1; }
+trap 'echo "FAILED: line $LINENO, $BASH_COMMAND"; adb logcat -d > log.txt || true' ERR
+set -E
+fail() { trap - ERR; echo "FAILED: $1"; adb exec-out screencap -p > screens/failed.png || true; adb logcat -d > log.txt; grep -E "RemotePlay|AndroidRuntime|DEBUG" log.txt | tail -40; exit 1; }
 screen() { sleep "${2:-1}"; adb exec-out screencap -p > "screens/$kind-$lang-$1.png"; }
 texts() { adb exec-out uiautomator dump /dev/tty 2>/dev/null || true; }
 # Waits for one of the texts, given as English|Japanese.
@@ -27,7 +31,7 @@ pad() { adb shell input gamepad keyevent "$@"; }
 # Presses what has this text, wherever it is.
 press() {
     local at
-    at=$(texts | grep -oE "text=\"($1)\"[^>]*bounds=\"\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]" | head -1 | grep -oE '[0-9]+,[0-9]+' | tr ',\n' '  ')
+    at=$(texts | grep -oE "(text|content-desc)=\"($1)\"[^>]*bounds=\"\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]" | head -1 | grep -oE '[0-9]+,[0-9]+' | tr ',\n' '  ' || true)
     [ -n "$at" ] || fail "no '$1' to press"
     set -- $at
     adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
@@ -130,6 +134,26 @@ else
     try_language en; try_language ja
 fi
 
+# The browser's button hands the address over. The page is one of our own, so it's
+# turned down: that it says so shows that the address came.
+if adb shell pm list packages | grep -q com.android.chrome; then
+    lang=en
+    adb shell cmd locale set-app-locales $app --user 0 --locales en
+    mkdir -p page; echo '<title>redirect</title>redirect' > page/index.html
+    python3 -m http.server 8000 -d page > /dev/null 2>&1 & server=$!
+    trap 'kill $server' EXIT
+    adb shell 'echo "chrome --disable-fre --no-first-run --no-default-browser-check" > /data/local/tmp/chrome-command-line'
+    adb shell am set-debug-app --persistent com.android.chrome
+    echo '<map></map>' | configure
+    adb shell am force-stop $app; adb shell am start -W -n $app/.SignInStage > /dev/null
+    press 'Set up a PS5'; await 'Open Sony'
+    press "Open Sony&apos;s page|Open Sony's page"
+    sleep 12; screen 13-browser
+    press 'Go on in open-remoteplay'
+    await 'That isn.*t the address of the page'
+    screen 14-came-back
+fi
+
 # Leaving while something hangs mustn't make the screen wait.
 lang=en
 stage stuck; sleep 2
@@ -140,6 +164,7 @@ grep -q 'Status: ok' start.txt || fail "it hangs"
 stage lost; await 'Connecting again|つなぎ直しています'
 
 adb logcat -d > log.txt
+trap - ERR
 if grep -E "FATAL EXCEPTION|Fatal signal|UnsatisfiedLinkError|ANR in $app" -A20 log.txt; then exit 1; fi
 # Neither the keys nor the account may be in the log.
 if grep -iE "1a2b3c4d|0001020304050607|Fc1bBwAAAPA|$number" log.txt; then echo "a key is in the log"; exit 1; fi
