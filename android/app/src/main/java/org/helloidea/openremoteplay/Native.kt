@@ -1,6 +1,7 @@
 package org.helloidea.openremoteplay
 
 import android.content.Context
+import android.content.pm.PackageManager
 import android.media.MediaCodecInfo
 import android.media.MediaCodecList
 import android.os.Build
@@ -45,6 +46,10 @@ object Native {
     external fun stop(player: Long)
     external fun setPad(player: Long, buttons: Int, l2: Int, r2: Int, sticks: IntArray, fingers: IntArray)
 }
+
+/** A TV's remote control can pass for a touch screen. */
+fun Context.hasTouch() = packageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN) &&
+    !packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
 
 /** The messages from C++ in the language that this app's own are in. */
 fun Context.speak() = Native.speak(getString(R.string.language) == "ja")

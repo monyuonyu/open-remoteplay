@@ -8,7 +8,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
-import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.net.ConnectivityManager
 import android.net.Network
@@ -48,7 +47,9 @@ val qualities = listOf(
     Quality(30000, R.string.quality_high, R.string.quality_high_detail),
 )
 
-class MainActivity : Activity() {
+open class MainActivity : Activity() {
+    protected open fun signInPage() = Account.signInPage(device())
+
     private lateinit var page: LinearLayout
     private lateinit var status: TextView
     private enum class At { HOME, SIGN_IN, PICK, PIN, NUMBER }
@@ -139,7 +140,7 @@ class MainActivity : Activity() {
         render()
         val address = intent.dataString
         if (address != null && signing != null && intent.getStringExtra("signing") == signing) {
-            setIntent(Intent(this, MainActivity::class.java))
+            setIntent(Intent(this, javaClass))
             if (Account.isAfterSigningIn(address)) signedIn(address) else say(getString(R.string.not_that_page))
         }
     }
@@ -333,8 +334,6 @@ class MainActivity : Activity() {
         mark()
     }
 
-    private fun hasTouch() = packageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)
-
     private fun welcome(to: LinearLayout) {
         to.heading(getString(R.string.welcome), 28f)
         to.note(getString(R.string.welcome_detail))
@@ -376,7 +375,7 @@ class MainActivity : Activity() {
         to.note(getString(R.string.sign_in_steps))
         val open = to.primary(getString(R.string.sign_in_open)) {
             val mark = signing ?: UUID.randomUUID().toString().also { signing = it }
-            if (!openTab(Account.signInPage(device()), mark)) say(getString(R.string.no_browser))
+            if (!openTab(signInPage(), mark)) say(getString(R.string.no_browser))
         }
         to.news()
         to.note(getString(R.string.sign_in_privacy), 13f, 12)
@@ -402,7 +401,7 @@ class MainActivity : Activity() {
 
     /** In a tab of the browser over this app, with a button that hands the address of the page over. */
     private fun openTab(address: Uri, mark: String): Boolean {
-        val back = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).putExtra("signing", mark)
+        val back = PendingIntent.getActivity(this, 0, Intent(this, javaClass).putExtra("signing", mark)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             // The browser fills in the address.
             PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)

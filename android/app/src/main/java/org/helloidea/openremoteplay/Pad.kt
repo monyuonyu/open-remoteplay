@@ -11,7 +11,12 @@ import android.widget.EditText
 fun Activity.choose(event: KeyEvent): Boolean {
     val at = currentFocus
     if (event.keyCode != KeyEvent.KEYCODE_BUTTON_A || at == null || at is EditText) return false
-    if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) at.performClick()
+    if (event.action == KeyEvent.ACTION_DOWN) {
+        if (event.repeatCount == 0) at.isPressed = true
+    } else if (at.isPressed) {  // not when it was still held from the game
+        at.isPressed = false
+        if (!event.isCanceled) at.performClick()
+    }
     return true
 }
 

@@ -1,7 +1,6 @@
 package org.helloidea.openremoteplay
 
 import android.app.Activity
-import android.content.pm.PackageManager
 import android.graphics.Color
 import android.hardware.input.InputManager
 import android.net.ConnectivityManager
@@ -529,7 +528,7 @@ open class PlayActivity : Activity(), SurfaceHolder.Callback {
     }
 
     private fun showControls(wanted: Boolean) {
-        val show = wanted && packageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)
+        val show = wanted && hasTouch()
         if (show == (controls.visibility == View.VISIBLE)) return
         controls.reset()
         controls.visibility = if (show) View.VISIBLE else View.GONE
