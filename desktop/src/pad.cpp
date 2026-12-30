@@ -48,6 +48,9 @@ bool Pad::handle(const SDL_Event& e) {
         case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
         case SDL_EVENT_GAMEPAD_BUTTON_UP:
         case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+        case SDL_EVENT_GAMEPAD_TOUCHPAD_DOWN:
+        case SDL_EVENT_GAMEPAD_TOUCHPAD_MOTION:
+        case SDL_EVENT_GAMEPAD_TOUCHPAD_UP:
         case SDL_EVENT_KEY_DOWN:
         case SDL_EVENT_KEY_UP:
         case SDL_EVENT_WINDOW_FOCUS_LOST: return true;
@@ -66,6 +69,13 @@ PadState Pad::state() const {
             if (SDL_GetGamepadButton(gamepad_, b.from)) s.buttons |= b.to;
         for (int i = 0; i < SDL_GAMEPAD_AXIS_COUNT; ++i)
             axis[i] = SDL_GetGamepadAxis(gamepad_, static_cast<SDL_GamepadAxis>(i));
+        for (int i = 0; i < 2 && SDL_GetNumGamepadTouchpads(gamepad_) > 0; ++i) {
+            bool down = false;
+            float x = 0, y = 0;
+            if (SDL_GetGamepadTouchpadFinger(gamepad_, 0, i, &down, &x, &y, nullptr) && down)
+                s.fingers[i] = {true, static_cast<uint16_t>(std::clamp(x, 0.0f, 1.0f) * 1919),
+                                static_cast<uint16_t>(std::clamp(y, 0.0f, 1.0f) * 1078)};
+        }
     }
     s.l2 = static_cast<uint8_t>(std::max(axis[SDL_GAMEPAD_AXIS_LEFT_TRIGGER] >> 7, keys[SDL_SCANCODE_1] ? 255 : 0));
     s.r2 = static_cast<uint8_t>(std::max(axis[SDL_GAMEPAD_AXIS_RIGHT_TRIGGER] >> 7, keys[SDL_SCANCODE_3] ? 255 : 0));

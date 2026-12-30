@@ -58,6 +58,18 @@ static void controller() {
     sent = take(s, t);
     CHECK(!sent.empty() && sent[0].sequence == 6);
 
+    // A swipe: the finger comes down, moves and lifts where it was last
+    pad.fingers[0] = {true, 0x123, 0x345};
+    s.set(pad);
+    pad.fingers[0].x = 0x456;
+    s.set(pad);
+    pad.fingers[0] = {};
+    s.set(pad);
+    sent = take(s, t);
+    CHECK(!sent.empty() && sent[0].sequence == 9);
+    CHECK(!sent.empty() && std::equal(sent[0].payload.begin(), sent[0].payload.begin() + 15,
+                                      Bytes{0xc0, 0, 0x45, 0x63, 0x45, 0xd0, 0, 0x45, 0x63, 0x45, 0xd0, 0, 0x12, 0x33, 0x45}.begin()));
+
     // Moving a stick sends where it is at once, and no button event
     pad.leftX = -32767;
     pad.rightY = 32767;

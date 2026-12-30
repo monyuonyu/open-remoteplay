@@ -177,6 +177,15 @@ void RemotePlay::setPad(double buttons, double l2, double r2, double leftX, doub
     p.leftY = stick(leftY);
     p.rightX = stick(rightX);
     p.rightY = stick(rightY);
+    // Vega passes on no touches. So while the touchpad is held down, the right
+    // stick is the finger on it.
+    if (p.buttons & Touchpad) {
+        const auto along = [](double v, int size) {
+            return static_cast<uint16_t>(std::lround((std::clamp(v, -1.0, 1.0) * 0.8 + 1) / 2 * (size - 1)));
+        };
+        p.fingers[0] = {true, along(rightX, 1920), along(rightY, 1079)};
+        p.rightX = p.rightY = 0;
+    }
     const std::lock_guard<std::mutex> lock(shared_->playerMutex);
     if (shared_->player) shared_->player->setPad(p);
 }

@@ -36,6 +36,8 @@ private:
     void event(std::initializer_list<uint8_t> bytes);
 
     PadState pad_;
+    uint8_t fingerIds_[2] = {0, 0};
+    uint8_t nextFinger_ = 0;
     bool sticksMoved_ = true;
     uint16_t stateSequence_ = 0;
     Clock::time_point stateSent_{};

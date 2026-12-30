@@ -1,5 +1,5 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {ActivityIndicator, BackHandler, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
+import {ActivityIndicator, AppState, BackHandler, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
 import {type GamepadEvent, useGamepadEventHandler} from '@amazon-devices/react-native-kepler';
 import {KeplerVideoSurfaceView} from '@amazon-devices/react-native-w3cmedia';
 import native, {type FoundConsole, type Saved} from 'remoteplay-native';
@@ -141,6 +141,7 @@ const Game = ({quality, onLeave, lastCircle}: {
   const surface = useRef('');
   const retries = useRef(0);
   const left = useRef(false);
+  const away = useRef(false);
 
   const leave = useCallback((message: string) => {
     if (left.current) return;
@@ -176,9 +177,22 @@ const Game = ({quality, onLeave, lastCircle}: {
       if (Date.now() - lastCircle.current > 300) leave('');
       return true;
     });
+    // Out of sight, let go of the console: left hanging, it would turn away
+    // the next connection for a while.
+    const state = AppState.addEventListener('change', (now) => {
+      native.note(`app state ${now}`);
+      if (now === 'background') native.stop();
+      if (now === 'active' && away.current) {
+        setPlaying(false);
+        setStage('つなぎ直しています…');
+        play();
+      }
+      if (now !== 'inactive') away.current = now === 'background';
+    });
     return () => {
       native.setListener(() => {});
       back.remove();
+      state.remove();
     };
   }, [lastCircle, leave, play]);
 

@@ -200,6 +200,7 @@ struct Listener : SessionListener {
 @implementation RPPlayer {
     std::unique_ptr<Listener> _listener;
     std::unique_ptr<Session> _session;
+    Finger _fingers[2];
 }
 - (instancetype)initWithAddress:(NSString*)address registKey:(NSString*)registKey sessionKey:(NSString*)sessionKey
                            kbps:(NSInteger)kbps layer:(AVSampleBufferDisplayLayer*)layer
@@ -224,6 +225,11 @@ struct Listener : SessionListener {
 - (void)setButtons:(uint32_t)buttons l2:(float)l2 r2:(float)r2 leftX:(float)lx leftY:(float)ly rightX:(float)rx rightY:(float)ry {
     const auto stick = [](float v) { return static_cast<int16_t>(std::clamp(v, -1.0f, 1.0f) * 32767); };
     const auto trigger = [](float v) { return static_cast<uint8_t>(std::clamp(v, 0.0f, 1.0f) * 255); };
-    _session->setPad({buttons, trigger(l2), trigger(r2), stick(lx), stick(ly), stick(rx), stick(ry)});
+    _session->setPad({buttons, trigger(l2), trigger(r2), stick(lx), stick(ly), stick(rx), stick(ry), {_fingers[0], _fingers[1]}});
+}
+- (void)setFinger:(NSInteger)index down:(BOOL)down x:(float)x y:(float)y {
+    if (index < 0 || index > 1) return;
+    _fingers[index] = {down == YES, static_cast<uint16_t>(std::clamp(x, 0.0f, 1.0f) * 1919),
+                       static_cast<uint16_t>(std::clamp(y, 0.0f, 1.0f) * 1078)};
 }
 @end

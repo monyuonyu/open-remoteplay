@@ -10,6 +10,7 @@ object Native {
     const val PLAYING = 0
     const val ENDED = 1
     const val RETRY = 2
+    const val RUMBLE = 3
 
     external fun search(address: String, ms: Int): Array<String>
     external fun wake(address: String, key: String)

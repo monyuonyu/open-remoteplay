@@ -1,4 +1,4 @@
-// open-remoteplay [setup] [--h264] [--720] [--kbps N] [--window]
+// open-remoteplay [setup] [--address A] [--h264] [--720] [--kbps N] [--window]
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 extern "C" {
@@ -119,6 +119,7 @@ int main(int argc, char** argv) {
     StreamSettings settings;
     settings.codec = Codec::Hevc;
     bool full = true, setup = false;
+    std::string address;  // over a VPN, say, where the console can't be looked for
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         if (a == "--h264") settings.codec = Codec::H264;
@@ -126,7 +127,8 @@ int main(int argc, char** argv) {
         else if (a == "--kbps" && i + 1 < argc) settings.bitrateKbps = static_cast<unsigned>(std::atoi(argv[++i]));
         else if (a == "--window") full = false;
         else if (a == "setup") setup = true;
-        else return SDL_Log("使い方: open-remoteplay [setup] [--h264] [--720] [--kbps N] [--window]"), 2;
+        else if (a == "--address" && i + 1 < argc) address = argv[++i];
+        else return SDL_Log("使い方: open-remoteplay [setup] [--address A] [--h264] [--720] [--kbps N] [--window]"), 2;
     }
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD)) return fail(SDL_GetError());
     const struct Quit { ~Quit() { SDL_Quit(); } } quit;
@@ -136,6 +138,7 @@ int main(int argc, char** argv) {
         config = loadConfig();
     }
     if (!config) return fail("設定を読めません");
+    if (!address.empty()) config->address = address;
 
     Screen screen;
     screen.window = SDL_CreateWindow("open-remoteplay", 1280, 720,

@@ -1,5 +1,7 @@
 #include "pad_sender.h"
 
+#include <algorithm>
+
 #include "bytes.h"
 
 namespace rp {
@@ -49,13 +51,27 @@ void PadSender::event(std::initializer_list<uint8_t> bytes) {
 }
 
 void PadSender::set(const PadState& pad) {
-    const auto changed = pad.buttons ^ pad_.buttons;
-    for (const bool pressed : {false, true})  // releases first
+    const auto buttons = [&](bool pressed) {
+        const auto changed = pad.buttons ^ pad_.buttons;
         for (const auto& c : kCodes) {
             if (!(changed & c.button) || ((pad.buttons & c.button) != 0) != pressed) continue;
             if (c.pressedCode) event({0x80, pressed ? c.pressedCode : c.code});
             else event({0x80, c.code, static_cast<uint8_t>(pressed ? 0xff : 0)});
         }
+    };
+    // Releases come before fingers and presses after, so that a click on the
+    // touchpad always happens under a finger.
+    buttons(false);
+    for (size_t i = 0; i < 2; ++i) {
+        const auto &now = pad.fingers[i], &before = pad_.fingers[i];
+        if (now == before) continue;
+        if (now.down && !before.down) fingerIds_[i] = nextFinger_++ & 0x7f;  // a new touch
+        const auto& at = now.down ? now : before;
+        const unsigned x = std::min<unsigned>(at.x, 1919), y = std::min<unsigned>(at.y, 1078);
+        event({static_cast<uint8_t>(now.down ? 0xd0 : 0xc0), fingerIds_[i], static_cast<uint8_t>(x >> 4),
+               static_cast<uint8_t>((x & 15) << 4 | y >> 8), static_cast<uint8_t>(y)});
+    }
+    buttons(true);
     if (pad.l2 != pad_.l2) event({0x80, kL2, pad.l2});
     if (pad.r2 != pad_.r2) event({0x80, kR2, pad.r2});
     if (!pad.sameSticks(pad_)) sticksMoved_ = true;

@@ -161,6 +161,14 @@ final class Player: ObservableObject {
             pad.leftShoulder, pad.rightShoulder, pad.leftThumbstickButton, pad.rightThumbstickButton,
             pad.buttonMenu, pad.buttonOptions, touchpad, pad.buttonHome,
         ]
+        let sense = pad as? GCDualSenseGamepad, shock = pad as? GCDualShockGamepad
+        for (i, finger) in [sense?.touchpadPrimary ?? shock?.touchpadPrimary,
+                            sense?.touchpadSecondary ?? shock?.touchpadSecondary].enumerated() {
+            guard let finger else { continue }
+            // It rests at exactly the middle when nothing touches it.
+            let x = finger.xAxis.value, y = finger.yAxis.value
+            remote?.setFinger(i, down: x != 0 || y != 0, x: (x + 1) / 2, y: (1 - y) / 2)
+        }
         var buttons: UInt32 = 0
         for (i, input) in inputs.enumerated() where input?.isPressed == true { buttons |= 1 << UInt32(i) }
         remote?.setButtons(buttons, l2: pad.leftTrigger.value, r2: pad.rightTrigger.value,

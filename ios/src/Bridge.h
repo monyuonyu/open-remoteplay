@@ -32,6 +32,8 @@ typedef NS_ENUM(NSInteger, RPEvent) { RPEventPlaying, RPEventEnded, RPEventRetry
                                  handler:(void (^)(RPEvent event, NSString* text))handler;
 - (void)stop;  // waits for the console to be told
 - (void)setButtons:(uint32_t)buttons l2:(float)l2 r2:(float)r2 leftX:(float)lx leftY:(float)ly rightX:(float)rx rightY:(float)ry;
+// Where fingers are on the touchpad, from 0 to 1. Goes along with the next setButtons.
+- (void)setFinger:(NSInteger)index down:(BOOL)down x:(float)x y:(float)y;
 @end
 
 NS_ASSUME_NONNULL_END

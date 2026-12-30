@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.VibrationEffect
 import android.view.Gravity
 import android.view.InputDevice
 import android.view.KeyEvent
@@ -135,6 +136,7 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
 
     /** Called on the session's own thread, which [disconnect] waits for. */
     private fun onEvent(what: Int, detail: String) {
+        if (what == Native.RUMBLE) return rumble(detail.toInt())
         main.post {
             when {
                 what == Native.PLAYING -> { status.text = ""; retries = 0 }
@@ -158,9 +160,19 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
     private var l2 = 0
     private var r2 = 0
     private val sticks = IntArray(4)
+    @Volatile private var controller: InputDevice? = null
 
     private fun send() = synchronized(lock) {
         if (player != 0L) Native.setPad(player, buttons or hat, l2, r2, sticks[0], sticks[1], sticks[2], sticks[3])
+    }
+
+    @Suppress("DEPRECATION")  // what replaced it begins with Android 12
+    private fun rumble(strength: Int) {
+        val motor = controller?.vibrator?.takeIf { it.hasVibrator() } ?: return
+        if (strength == 0) return motor.cancel()
+        val amount = if (motor.hasAmplitudeControl()) strength else VibrationEffect.DEFAULT_AMPLITUDE
+        // The console says when to stop; the time is in case that gets lost.
+        motor.vibrate(VibrationEffect.createOneShot(2000, amount))
     }
 
     private fun releaseAll() {
@@ -179,6 +191,7 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
             if (event.keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) leave("")
             return if (event.keyCode == KeyEvent.KEYCODE_BACK) true else super.dispatchKeyEvent(event)
         }
+        controller = event.device
         val down = event.action == KeyEvent.ACTION_DOWN
         if (event.repeatCount > 0) return true
         when (button) {

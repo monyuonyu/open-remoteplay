@@ -26,12 +26,21 @@ enum Button : uint32_t {
     Options = 1 << 12, Create = 1 << 13, Touchpad = 1 << 14, Home = 1 << 15,
 };
 
+// The touchpad is 1920 wide and 1079 high.
+struct Finger {
+    bool down = false;
+    uint16_t x = 0, y = 0;
+    bool operator==(const Finger& o) const { return down == o.down && (!down || (x == o.x && y == o.y)); }
+};
+
 struct PadState {
     uint32_t buttons = 0;
     uint8_t l2 = 0, r2 = 0;
     int16_t leftX = 0, leftY = 0, rightX = 0, rightY = 0;  // down and right are positive
+    Finger fingers[2];
     bool operator==(const PadState& o) const {
-        return buttons == o.buttons && l2 == o.l2 && r2 == o.r2 && sameSticks(o);
+        return buttons == o.buttons && l2 == o.l2 && r2 == o.r2 && sameSticks(o) &&
+               fingers[0] == o.fingers[0] && fingers[1] == o.fingers[1];
     }
     bool sameSticks(const PadState& o) const {
         return leftX == o.leftX && leftY == o.leftY && rightX == o.rightX && rightY == o.rightY;
