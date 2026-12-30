@@ -15,25 +15,41 @@ object Account {
     private const val REDIRECT = "https://remoteplay.dl.playstation.net/remoteplay/redirect"
     private const val AUTH = "https://auth.api.sonyentertainmentnetwork.com/2.0/oauth"
 
-    val signInPage: Uri = Uri.parse("$AUTH/authorize").buildUpon()
+    private const val SCOPE = "psn:clientapp referenceDataService:countryConfig.read pushNotification:webSocket.desktop.connect" +
+        " sessionManager:remotePlaySession.system.update"
+
+    /** Who signed in, and the key to act for them again later. */
+    class Signed(val id: ByteArray, val refresh: String, val token: String)
+
+    /** [device] is this device's own number. Without it, PSN later refuses to help with playing from afar. */
+    fun signInPage(device: String): Uri = Uri.parse("$AUTH/authorize").buildUpon()
         .appendQueryParameter("service_entity", "urn:service-entity:psn")
         .appendQueryParameter("response_type", "code")
         .appendQueryParameter("client_id", CLIENT)
         .appendQueryParameter("redirect_uri", REDIRECT)
-        .appendQueryParameter("scope", "psn:clientapp")
+        .appendQueryParameter("scope", SCOPE)
         .appendQueryParameter("ui", "pr").appendQueryParameter("service_logo", "ps")
         .appendQueryParameter("layout_type", "popup").appendQueryParameter("smcid", "remoteplay")
-        .appendQueryParameter("prompt", "always").appendQueryParameter("PlatformPrivacyWs1", "minimal").build()
+        .appendQueryParameter("prompt", "always").appendQueryParameter("PlatformPrivacyWs1", "minimal")
+        .appendQueryParameter("duid", device).build()
 
-    /** [address] is that of the page after signing in. Nothing but the number is kept. */
-    fun find(address: String): ByteArray {
+    /** [address] is that of the page after signing in. */
+    fun find(address: String): Signed {
         val uri = Uri.parse(address.trim())
         val code = if (address.trim().startsWith(REDIRECT)) uri.getQueryParameter("code") else null
         requireNotNull(code) { "サインイン後のページの URL ではないようです" }
-        val form = "grant_type=authorization_code&code=${Uri.encode(code)}&redirect_uri=${Uri.encode(REDIRECT)}"
-        val token = fetch("$AUTH/token", form).getString("access_token")
+        val form = "grant_type=authorization_code&code=${Uri.encode(code)}&redirect_uri=${Uri.encode(REDIRECT)}&scope=${Uri.encode(SCOPE)}"
+        val given = fetch("$AUTH/token", form)
+        val token = given.getString("access_token")
         val id = fetch("$AUTH/token/${Uri.encode(token)}", null).getString("user_id").toULong().toLong()
-        return ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putLong(id).array()
+        return Signed(ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putLong(id).array(), given.getString("refresh_token"), token)
+    }
+
+    /** A key for the next hour, and the one to get another with after that. */
+    fun renew(refresh: String): Pair<String, String> {
+        val given = fetch("$AUTH/token", "grant_type=refresh_token&refresh_token=${Uri.encode(refresh)}&scope=${Uri.encode(SCOPE)}" +
+            "&redirect_uri=${Uri.encode(REDIRECT)}")
+        return given.getString("access_token") to given.optString("refresh_token", refresh)
     }
 
     private fun fetch(url: String, form: String?): JSONObject {

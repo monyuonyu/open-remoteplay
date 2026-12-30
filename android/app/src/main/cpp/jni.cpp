@@ -1,3 +1,4 @@
+#include <atomic>
 #include <android/native_window_jni.h>
 #include <jni.h>
 
@@ -10,6 +11,7 @@
 #include "audio.h"
 #include "log.h"
 #include "rp/discovery.h"
+#include "rp/far_path.h"
 #include "rp/session.h"
 #include "video.h"
 
@@ -37,9 +39,9 @@ jstring javaText(JNIEnv* env, const std::string& s) {
 
 struct Player : SessionListener {
     Player(JNIEnv* env, jobject listener, ANativeWindow* w, std::string address, Credentials c, StreamSettings s,
-           std::string decoderName)
+           std::string decoderName, std::shared_ptr<PathOpener> paths)
         : callback(env->NewGlobalRef(listener)), window(w), settings(s), decoder(std::move(decoderName)),
-          session(std::move(address), std::move(c), s, *this) {
+          session(std::move(address), std::move(c), s, *this, std::move(paths)) {
         const auto type = env->GetObjectClass(listener);
         onEvent = env->GetMethodID(type, "onEvent", "(ILjava/lang/String;)V");
         session.start();
@@ -83,6 +85,91 @@ struct Player : SessionListener {
     std::unique_ptr<AudioOutput> audio;
     Session session;
 };
+
+// Runs something with the environment that this thread has, or gets for as long.
+template <typename F>
+auto withJava(F f) {
+    JNIEnv* env = nullptr;
+    const bool attached = javaVm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) == JNI_OK;
+    if (!attached) javaVm->AttachCurrentThread(&env, nullptr);
+    struct Detach { bool wanted; ~Detach() { if (wanted) javaVm->DetachCurrentThread(); } } detach{!attached};
+    return f(env);
+}
+
+// Ends the looking for a path. There's only ever one session.
+std::atomic<bool> leaving{false};
+
+// The paths that Psn.kt opens.
+struct JavaPaths : PathOpener {
+    JavaPaths(JNIEnv* env, jobject p) : paths(env->NewGlobalRef(p)), type(env->GetObjectClass(p)) {
+        leaving = false;
+        controlMethod = env->GetMethodID(type, "control", "()J");
+        streamMethod = env->GetMethodID(type, "stream", "()J");
+        secretsMethod = env->GetMethodID(type, "secrets", "()[B");
+        stopMethod = env->GetMethodID(type, "stop", "()V");
+    }
+    ~JavaPaths() override { withJava([&](JNIEnv* env) { env->DeleteGlobalRef(paths); }); }
+    std::optional<std::intptr_t> open(jmethodID method) {
+        return withJava([&](JNIEnv* env) -> std::optional<std::intptr_t> {
+            const auto socket = env->CallLongMethod(paths, method);
+            if (env->ExceptionCheck()) {
+                env->ExceptionDescribe();
+                env->ExceptionClear();
+                return std::nullopt;
+            }
+            if (socket < 0) return std::nullopt;
+            return static_cast<std::intptr_t>(socket);
+        });
+    }
+    std::optional<std::intptr_t> control() override { return open(controlMethod); }
+    std::optional<std::intptr_t> stream() override { return open(streamMethod); }
+    RemoteSecrets secrets() override {
+        return withJava([&](JNIEnv* env) {
+            RemoteSecrets s;
+            const auto bytes = static_cast<jbyteArray>(env->CallObjectMethod(paths, secretsMethod));
+            if (env->ExceptionCheck() || !bytes || env->GetArrayLength(bytes) != 56) {
+                env->ExceptionClear();
+                return s;
+            }
+            jsize at = 0;
+            const auto take = [&](auto& to) {
+                env->GetByteArrayRegion(bytes, at, static_cast<jsize>(to.size()), reinterpret_cast<jbyte*>(to.data()));
+                at += static_cast<jsize>(to.size());
+            };
+            take(s.account);
+            take(s.ours);
+            take(s.ours2);
+            take(s.theirs);
+            return s;
+        });
+    }
+    void stop() override {
+        leaving = true;
+        withJava([&](JNIEnv* env) {
+            env->CallVoidMethod(paths, stopMethod);
+            env->ExceptionClear();
+        });
+    }
+    jobject paths;
+    jclass type;
+    jmethodID controlMethod, streamMethod, secretsMethod, stopMethod;
+};
+
+std::string placeText(const Place& p) { return p.address + ":" + std::to_string(p.port); }
+std::optional<Place> placeFrom(const std::string& s) {
+    const auto colon = s.find(':');
+    Place p;
+    if (colon == std::string::npos || !text::parseWhole(std::string_view(s).substr(colon + 1), p.port)) return std::nullopt;
+    p.address = s.substr(0, colon);
+    return p;
+}
+Peer peerFrom(JNIEnv* env, jbyteArray name, jint id) {
+    Peer p;
+    if (env->GetArrayLength(name) >= static_cast<jsize>(p.name.size()))
+        env->GetByteArrayRegion(name, 0, static_cast<jsize>(p.name.size()), reinterpret_cast<jbyte*>(p.name.data()));
+    p.id = static_cast<uint16_t>(id);
+    return p;
+}
 
 template <size_t N>
 bool fill(std::array<uint8_t, N>& to, const std::string& hex) {
@@ -136,7 +223,7 @@ NATIVE(jstring, register)(JNIEnv* env, jobject, jstring address, jbyteArray acco
 }
 
 NATIVE(jlong, start)(JNIEnv* env, jobject, jobject surface, jstring address, jstring key, jstring session,
-                     jint kbps, jstring decoder, jobject listener) {
+                     jint kbps, jstring decoder, jobject listener, jobject paths) {
     Credentials c;
     c.registKey = native(env, key);
     ANativeWindow* const window = ANativeWindow_fromSurface(env, surface);
@@ -145,7 +232,35 @@ NATIVE(jlong, start)(JNIEnv* env, jobject, jobject surface, jstring address, jst
     s.codec = Codec::Hevc;
     s.limit(static_cast<unsigned>(kbps));
     return reinterpret_cast<jlong>(new Player(env, listener, window, native(env, address), c, s,
-                                              native(env, decoder)));
+                                              native(env, decoder),
+                                              paths ? std::make_shared<JavaPaths>(env, paths) : nullptr));
+}
+
+NATIVE(jlong, openSocket)(JNIEnv*, jobject) {
+    const auto s = openPathSocket();
+    return s ? static_cast<jlong>(*s) : -1;
+}
+NATIVE(void, closeSocket)(JNIEnv*, jobject, jlong socket) { closePathSocket(static_cast<std::intptr_t>(socket)); }
+NATIVE(jstring, home)(JNIEnv* env, jobject, jlong socket) {
+    return javaText(env, placeText(placeAtHome(static_cast<std::intptr_t>(socket))));
+}
+NATIVE(jstring, outside)(JNIEnv* env, jobject, jlong socket) {
+    const auto p = placeOutside(static_cast<std::intptr_t>(socket));
+    return javaText(env, p ? placeText(*p) : "");
+}
+NATIVE(jstring, findPath)(JNIEnv* env, jobject, jlong socket, jbyteArray name, jint id, jbyteArray peer, jint peerId,
+                          jobjectArray places) {
+    std::vector<Place> to;
+    for (jsize i = 0; i < env->GetArrayLength(places); ++i)
+        if (const auto p = placeFrom(native(env, static_cast<jstring>(env->GetObjectArrayElement(places, i))))) to.push_back(*p);
+    const auto path = findPath(static_cast<std::intptr_t>(socket), peerFrom(env, name, id), peerFrom(env, peer, peerId), to, leaving);
+    return javaText(env, path ? placeText(*path) : "");
+}
+NATIVE(jboolean, settle)(JNIEnv* env, jobject, jlong socket, jbyteArray name, jint id, jbyteArray peer, jint peerId,
+                         jstring path, jint ms) {
+    const auto to = placeFrom(native(env, path));
+    return to && settlePath(static_cast<std::intptr_t>(socket), peerFrom(env, name, id), peerFrom(env, peer, peerId), *to,
+                            std::chrono::milliseconds(ms), leaving);
 }
 
 // How the line does: ms that packets wait on the way, and the console's limit in kbit/s.

@@ -20,7 +20,9 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.TextView
+import java.io.IOException
 import java.util.concurrent.Executors
+import kotlin.concurrent.thread
 import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -36,6 +38,7 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
     @Volatile private var wanted = false
     private var player = 0L  // set by the worker, under the lock
     private val lock = Any()
+    @Volatile private var far: Psn.Call? = null  // while the console isn't at home
     private var retries = 0
 
     override fun onCreate(state: Bundle?) {
@@ -123,7 +126,9 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
         say("PS5 を探しています…")
         var woken = false
         val end = System.nanoTime() + 60_000_000_000L
-        while (wanted) {
+        // On a mobile network alone there's no use in looking around at home.
+        var home = canBeAtHome()
+        while (wanted && home) {
             val c = Native.search(address, 500).map(::Found).firstOrNull { it.id == id }
                 ?: Native.search("", 2000).map(::Found).firstOrNull { it.id == id }
             if (c != null && c.address != address) {
@@ -132,8 +137,8 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
             }
             if (c?.awake == true) break
             if (c == null && !woken || System.nanoTime() > end) {
-                leave("PS5 が見つかりません")
-                return
+                home = false
+                break
             }
             if (c != null) {
                 say("PS5 を起こしています…")
@@ -143,15 +148,47 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
             Thread.sleep(1000)
         }
         if (!wanted) return
-        if (woken) Thread.sleep(2000)
-        say("接続しています…")
+        if (!home && !saved.contains("refresh")) {
+            leave("PS5 が見つかりません")
+            return
+        }
+        if (home && woken) Thread.sleep(2000)
+        val paths = if (home) null else try {
+            callFromAfar()
+        } catch (e: Exception) {
+            leave(e.message ?: "PSN につながりません")
+            return
+        }
+        far = paths
+        if (home) say("接続しています…")
         val started = Native.start(picture.holder.surface, address, key, saved.getString("session", "")!!,
-            bitRate(), hardwareDecoder(), ::onEvent)
+            bitRate(), hardwareDecoder(), ::onEvent, paths)
         if (started == 0L) {
             leave("接続を始められませんでした")
             return
         }
         synchronized(lock) { player = started }
+    }
+
+    /** The console isn't here: PSN introduces us to it, and then the two talk directly. */
+    private fun callFromAfar(): Psn.Call {
+        say("外からつないでいます…")
+        val (token, refresh) = Account.renew(saved.getString("refresh", "")!!)
+        if (refresh != saved.getString("refresh", "")) saved.edit().putString("refresh", refresh).apply()
+        val name = saved.getString("name", "")
+        // Each as "number name".
+        val known = saved.getString("consoles", "")!!.lines().filter { ' ' in it }.map { it.substringAfter(' ') to it.substringBefore(' ') }
+            .ifEmpty { Psn.consoles(token) }
+        val console = known.firstOrNull { it.first == name } ?: known.singleOrNull()
+            ?: throw IOException("PSN に、この PS5 が見つかりません")
+        return Psn.Call(this, token, console.second, ::say)
+    }
+
+    private fun canBeAtHome(): Boolean {
+        val manager = getSystemService(ConnectivityManager::class.java)
+        val now = manager.getNetworkCapabilities(manager.activeNetwork) ?: return true
+        return !now.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) || now.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ||
+            now.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
     }
 
     /** A mobile network rarely holds more, and slowing down takes the console a few seconds. */
@@ -163,6 +200,9 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
     private fun disconnect() {
         val old = synchronized(lock) { player.also { player = 0L } }
         if (old != 0L) Native.stop(old)
+        // Its goodbye goes over the network, which the screen mustn't wait for.
+        far?.let { call -> thread(name = "psn-goodbye") { call.close() } }
+        far = null
     }
 
     /** Called on the session's own thread, which [disconnect] waits for. */
@@ -180,7 +220,7 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
                         connect()
                     }
                 }
-                else -> leave(detail)
+                else -> leave(far?.trouble ?: detail)
             }
         }
     }
@@ -196,6 +236,7 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
     }
 
     private fun away(): Boolean {
+        if (far != null) return true
         val manager = getSystemService(ConnectivityManager::class.java)
         val now = manager.getNetworkCapabilities(manager.activeNetwork) ?: return false
         return now.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ||

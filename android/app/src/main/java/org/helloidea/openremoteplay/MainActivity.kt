@@ -143,6 +143,7 @@ class MainActivity : Activity() {
             runOnUiThread {
                 if (isDestroyed || now != visit) return@runOnUiThread
                 when {
+                    found == null && saved.contains("refresh") -> say(Look.missing, "家の中にいません・遊ぶと外からつなぎます")
                     found == null -> say(Look.missing, "家の中に見つかりません")
                     found.awake -> say(Look.good, "起動中")
                     else -> say(Look.asleep, "スタンバイ・遊ぶと起こします")
@@ -179,8 +180,10 @@ class MainActivity : Activity() {
         }
         to.addView(track, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         to.addView(detail, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        if (!saved.contains("refresh")) to.addView(Look.button(this, "外でも遊べるようにする", 14f, Look.quiet(this), ::askAccount),
+            LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(10) })
         to.addView(Look.button(this, "PS5 を登録し直す", 14f, Look.quiet(this), ::begin).apply { setTextColor(Look.soft) },
-            LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(14) })
+            LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(if (saved.contains("refresh")) 14 else 0) })
         mark()
     }
 
@@ -214,21 +217,28 @@ class MainActivity : Activity() {
             .setNegativeButton("やめる", null).show()
     }
 
+    /** This device's number at PSN: made once, and the same from then on. */
+    private fun device() = saved.getString("device", null) ?: ("0000000700410080" +
+        ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) })
+        .also { saved.edit().putString("device", it).apply() }
+
     private fun askAccount() {
         AlertDialog.Builder(this).setTitle("PSN のアカウント")
             .setMessage("PS5 に登録するには、PSN のアカウントの番号が要ります。ソニーのページでサインインし、" +
-                "「redirect」とだけ出たら、その URL を全部コピーして戻ってください。\n\nパスワードはこのアプリには渡りません。番号だけを残します。")
+                "「redirect」とだけ出たら、その URL を全部コピーして戻ってください。\n\nパスワードはこのアプリには渡りません。" +
+                "番号と、外から PS5 を呼ぶための鍵を、この端末の中だけに残します。")
             .setPositiveButton("サインインする") { _, _ ->
                 try {
-                    startActivity(Intent(Intent.ACTION_VIEW, Account.signInPage))
+                    startActivity(Intent(Intent.ACTION_VIEW, Account.signInPage(device())))
                 } catch (_: ActivityNotFoundException) {
                     status.text = "ブラウザがありません"
                     return@setPositiveButton
                 }
                 ask("サインイン後の URL", "コピーした URL を貼ってください", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI) { url ->
-                    work("確かめています…", { Account.find(url) }) {
-                        saved.edit().putString("account", Base64.encodeToString(it, Base64.NO_WRAP)).apply()
-                        findConsoles()
+                    work("確かめています…", { Account.find(url).let { it to runCatching { Psn.consoles(it.token) }.getOrDefault(emptyList()) } }) { (who, far) ->
+                        saved.edit().putString("account", Base64.encodeToString(who.id, Base64.NO_WRAP)).putString("refresh", who.refresh)
+                            .putString("consoles", far.joinToString("\n") { "${it.second} ${it.first}" }).apply()
+                        if (saved.contains("session")) showHome("外でも遊べるようになりました") else findConsoles()
                     }
                 }
             }.setNegativeButton("やめる", null).show()
