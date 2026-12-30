@@ -1,0 +1,99 @@
+/* The keys are the English words, as in say("…"). tests/words.py sees that none is missing. */
+
+/* The first screen */
+"Looking…" = "確かめています…";
+"On" = "起動中";
+"Resting · playing wakes it" = "スタンバイ・遊ぶと起こします";
+"Not found at home" = "家の中に見つかりません";
+"Not at home · playing connects from away" = "家の中にいません・遊ぶと外からつなぎます";
+"Play" = "遊ぶ";
+"Quality" = "画質";
+"Least" = "最小";
+"Saver" = "節約";
+"Standard" = "標準";
+"High" = "高画質";
+"Keeps finding the least data that still plays" = "遊べるぎりぎりまで、自動で減らし続けます";
+"Up to %d Mbps" = "%d Mbps まで";
+"Up to %d Mbps. Best at home" = "%d Mbps まで。家の中向き";
+"Play away from home, too" = "外でも遊べるようにする";
+"Set up again" = "登録し直す";
+"Your PS5, on this screen." = "PS5 を、この画面で。";
+"First, set up the PS5 at home. Turn it on, and connect this device to the same network." = "はじめに、家の PS5 を登録します。PS5 の電源を入れて、この端末を同じネットワークにつないでください。";
+"Set up a PS5" = "PS5 を登録する";
+
+/* Setting up */
+"PSN account" = "PSN のアカウント";
+"Cancel" = "やめる";
+"The PS5 has to know your PSN account. Sign in on Sony's own page: this app never sees your password. It keeps the account's number, and a key to call the PS5 from away, on this device only." = "PS5 に登録するには、PSN のアカウントの番号が要ります。ソニーのページでサインインします。パスワードはこのアプリには渡りません。番号と、外から PS5 を呼ぶための鍵を、この端末の中だけに残します。";
+"1. Sign in" = "1. サインインする";
+"Open the sign-in page" = "サインインのページを開く";
+"2. Paste the address" = "2. URL を貼る";
+"In the end the page only says “redirect”. Copy its whole address, come back and paste it here." = "最後に「redirect」とだけ出ます。そのページの URL を全部コピーして、ここに戻って貼ってください。";
+"Continue" = "つぎへ";
+"PS5s at home" = "家の中の PS5";
+"Look again" = "もう一度探す";
+"None found. See that the PS5 is on, that this device is on the same network, and that this app may use the local network (Settings → Privacy & Security)." = "見つかりません。PS5 の電源、同じネットワークにいるか、ローカルネットワークの許可（設定 → プライバシーとセキュリティ）を確かめてください。";
+"The 8-digit number on your PS5" = "PS5 に出ている8桁の番号";
+"On the PS5: Settings → System → Remote Play → Link Device" = "PS5 の 設定 → システム → リモートプレイ → 機器をペアリング";
+"Set up" = "登録する";
+"Use another PSN account" = "別の PSN アカウントを使う";
+"Checking…" = "確かめています…";
+"Looking for PS5s…" = "PS5 を探しています…";
+"Setting up…" = "登録しています…";
+"You can play away from home now, too" = "外でも遊べるようになりました";
+"%@ is set up" = "%@ を登録しました";
+"This device won't let the app keep the keys" = "鍵をこの端末に残せませんでした";
+
+/* On the way to a picture */
+"Connecting to the PS5" = "PS5 につないでいます";
+"Look for the PS5 at home" = "家の中で PS5 を探す";
+"Wake the PS5" = "PS5 を起こす";
+"Connect" = "接続する";
+"Receive the picture" = "映像を受け取る";
+"Connecting to the PS5 from away" = "外から PS5 につないでいます";
+"It isn't at home" = "家の中にはいません";
+"Sign in to PSN" = "PSN にサインインする";
+"Call the PS5" = "PS5 を呼び出す";
+"Open the way for the controls" = "操作の道を開ける";
+"Open the way for the picture" = "映像の道を開ける";
+"Try again" = "もう一度";
+"Back" = "戻る";
+"Still to come" = "これから";
+"Going on" = "進行中";
+"Done" = "できた";
+"Skipped" = "とばした";
+"Failed" = "できなかった";
+
+/* What can go wrong */
+"The PS5 wasn't found. See that it's on, and on the same network." = "PS5 が見つかりません。電源とネットワークを確かめてください。";
+"The keys can't be read. Set up the PS5 again" = "鍵を読めません。登録し直してください";
+"Can't reach PSN" = "PSN につながりません";
+"That doesn't look like the address of the page after signing in" = "サインイン後のページの URL ではないようです";
+"Sony's answer couldn't be read" = "ソニーの返事を読めませんでした";
+"Sony refused (%d). Sign in again" = "ソニー側で断られました（%d）。サインインからやり直してください";
+"Sony's servers have a problem (%d). Try again later" = "ソニーのサーバーに問題があります（%d）。あとでもう一度試してください";
+"PSN refused (%d)" = "PSN に断られました（%d）";
+"PSN doesn't know this PS5" = "PSN に、この PS5 が見つかりません";
+"PSN's line for notices can't be reached" = "PSN の知らせの窓口につながりません";
+"PSN closed its line for notices" = "PSN の知らせの窓口が閉じました";
+"The PS5 doesn't answer the call. See that no other device is playing on it" = "PS5 が呼び出しに答えません。ほかの機器で遊んでいないか確かめてください";
+"The PS5 didn't say where it is" = "PS5 の番地が分かりません";
+"The PS5 won't open the way for the picture" = "PS5 が映像の道を開けてくれません";
+"No direct way to the PS5 from this connection. A VPN to your home would do" = "この回線からは PS5 に直接つながりません。VPN で家につなぐ手もあります";
+"The way to the PS5 closed again" = "PS5 への道が閉じました";
+"The PS5 doesn't agree on a way" = "PS5 が道を認めません";
+
+/* While playing */
+"At home" = "家の中";
+"From away" = "外から";
+"Busy" = "混んでいます";
+"Good" = "良好";
+"This time %@" = "今回 %@";
+"Always show data use" = "通信量をいつも小さく出す";
+"End" = "終わる";
+"The line is busy, so the quality is lower" = "回線が混んでいるので画質を下げています";
+"Changing the quality…" = "画質を切り替えています…";
+"Adjusting the quality…" = "画質を整えています…";
+"Hide" = "隠す";
+"Controller" = "コントローラー";
+"Touchpad (swipe, or tap twice to press)" = "タッチパッド（なぞる・2回たたいて押す）";
