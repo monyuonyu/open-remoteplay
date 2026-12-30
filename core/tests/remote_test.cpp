@@ -299,7 +299,7 @@ struct Far : PathOpener, SessionListener {
 };
 
 static void beginning() {
-    Far far;
+    Far away;
     Block key;
     for (uint8_t i = 0; i < 16; ++i) key[i] = i;
     const Block nonce{9, 8, 7, 6, 5, 4, 3, 2, 1};
@@ -309,7 +309,7 @@ static void beginning() {
     bool switched = false, streaming = false;
     const auto say = [&](uint16_t type, Bytes body) {
         const auto f = FarConsole::frame(type, std::move(body));
-        net::send(far.console, f.data(), f.size());
+        net::send(away.console, f.data(), f.size());
     };
     const auto data = [&](const std::string& s) {
         Bytes body(2);
@@ -320,14 +320,14 @@ static void beginning() {
     Credentials old;  // from home: not to be used
     old.registKey = "ffffffff";
     // Session closes the client's socket; the listener has to outlive it.
-    Session session("192.0.2.7", old, {}, far, std::shared_ptr<PathOpener>(&far, [](PathOpener*) {}));
+    Session session("192.0.2.7", old, {}, away, std::shared_ptr<PathOpener>(&away, [](PathOpener*) {}));
     session.start();
     const auto until = Clock::now() + std::chrono::seconds(20);
-    while (!far.over && !streaming && Clock::now() < until) {
+    while (!away.over && !streaming && Clock::now() < until) {
         uint8_t hello[64];
         // The stream's own first packet: only after both have agreed to switch
-        if (net::receive(far.console2, hello, sizeof hello) > 13) streaming = hello[0] == 0 && hello[13] == 1;
-        if (step == 5 && far.asked) {
+        if (net::receive(away.console2, hello, sizeof hello) > 13) streaming = hello[0] == 0 && hello[13] == 1;
+        if (step == 5 && away.asked) {
             // The session ID, only once the second path was asked for
             const std::string id = "xSession1234";
             const auto sealed = cipher.encrypt(1, reinterpret_cast<const uint8_t*>(id.data()), id.size());
@@ -337,10 +337,10 @@ static void beginning() {
             data(m.append(sealed.begin(), sealed.end()));
             step = 6;
         }
-        net::Poll wait{far.console, POLLIN, 0};
+        net::Poll wait{away.console, POLLIN, 0};
         net::poll(&wait, 1, 50);
         Bytes p(2048);
-        const auto n = net::receive(far.console, p.data(), p.size());
+        const auto n = net::receive(away.console, p.data(), p.size());
         if (n < 10) continue;
         p.resize(static_cast<size_t>(n));
         const uint16_t type = get16(&p[6]);
@@ -355,7 +355,7 @@ static void beginning() {
             const auto end = text.find("\r\n\r\n");
             CHECK(end != std::string::npos);
             if (step == 0 && text.rfind("POST /sie/ps5/rp/sess/rgst", 0) == 0) {
-                const auto b = far.registered(Bytes(text.begin() + static_cast<ptrdiff_t>(end + 4), text.end()));
+                const auto b = away.registered(Bytes(text.begin() + static_cast<ptrdiff_t>(end + 4), text.end()));
                 data("HTTP/1.1 200 OK\r\nContent-Length: " + std::to_string(b.size()) + "\r\n\r\n" + std::string(b.begin(), b.end()));
                 step = 1;
             } else if (step == 2 && text.rfind("GET /sie/ps5/rp/sess/init", 0) == 0) {
@@ -379,8 +379,8 @@ static void beginning() {
         }
     }
     session.stop();
-    CHECK(step == 6 && switched && streaming && far.ending == Ending::Stopped);
-    if (!streaming) std::printf("  %u 段目で終わった: %s\n", step, far.detail.c_str());
+    CHECK(step == 6 && switched && streaming && away.ending == Ending::Stopped);
+    if (!streaming) std::printf("  %u 段目で終わった: %s\n", step, away.detail.c_str());
 }
 
 // The same finding of a path, with real sockets on this machine
