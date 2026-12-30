@@ -9,8 +9,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
+      - run: git submodule update --init --recursive --depth 1 third_party/mbedtls third_party/opus
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
