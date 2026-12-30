@@ -56,14 +56,53 @@ struct Capture : SessionListener {
     }
 };
 
+// With PATHS=A,B in the environment, two UDP sockets that tools/psn_call.py has
+// opened are the way to the console. The first line of input is then what PSN
+// passed on, instead of the keys; "stream" is said when the second is needed,
+// and the next line of input tells whether it's open.
+struct OpenedPaths : PathOpener {
+    int first = -1, second = -1;
+    RemoteSecrets secret;
+    std::optional<std::intptr_t> control() override { return first; }
+    RemoteSecrets secrets() override { return secret; }
+    std::optional<std::intptr_t> stream() override {
+        std::cout << "stream" << std::endl;
+        std::string answer;
+        if (!std::getline(std::cin, answer) || answer != "open") return std::nullopt;
+        return second;
+    }
+    void stop() override {}  // the tool gives up by itself
+    bool read(const char* sockets, const std::string& line) {
+        const auto all = text::parseHex(line);
+        if (std::sscanf(sockets, "%d,%d", &first, &second) != 2 || !all || all->size() != 56) return false;
+        auto at = all->begin();
+        const auto take = [&](auto& to) {
+            std::copy(at, at + static_cast<std::ptrdiff_t>(to.size()), to.begin());
+            at += static_cast<std::ptrdiff_t>(to.size());
+        };
+        take(secret.account);
+        take(secret.ours);
+        take(secret.ours2);
+        take(secret.theirs);
+        return true;
+    }
+};
+
 int main(int argc, char** argv) {
     std::string registKey, sessionKey;
-    if (argc < 4 || !std::getline(std::cin, registKey) || !std::getline(std::cin, sessionKey)) return 2;
-    const auto key = text::parseHex(sessionKey);
+    if (argc < 4 || !std::getline(std::cin, registKey)) return 2;
     Credentials c;
-    c.registKey = registKey;
-    if (!key || key->size() != c.sessionKey.size()) return 2;
-    std::copy(key->begin(), key->end(), c.sessionKey.begin());
+    std::shared_ptr<OpenedPaths> paths;
+    if (const char* const sockets = std::getenv("PATHS")) {
+        paths = std::make_shared<OpenedPaths>();
+        if (!paths->read(sockets, registKey)) return 2;
+    } else {
+        if (!std::getline(std::cin, sessionKey)) return 2;
+        const auto key = text::parseHex(sessionKey);
+        c.registKey = registKey;
+        if (!key || key->size() != c.sessionKey.size()) return 2;
+        std::copy(key->begin(), key->end(), c.sessionKey.begin());
+    }
     StreamSettings s;
     if (argc > 4 && std::string(argv[4]) == "hevc") s.codec = Codec::Hevc;
     if (argc > 5) s.height = static_cast<unsigned>(std::atoi(argv[5]));
@@ -75,7 +114,7 @@ int main(int argc, char** argv) {
     if (const char* const drop = std::getenv("DROP")) s.dropOneIn = static_cast<unsigned>(std::atoi(drop));
 
     Capture capture(argv[3]);
-    Session session(argv[1], c, s, capture);
+    Session session(argv[1], c, s, capture, paths);
     session.start();
     Statistics before;
     unsigned shown = 0;

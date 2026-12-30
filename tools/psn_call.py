@@ -2,9 +2,10 @@
 """PSN に仲立ちを頼んで PS5 を呼び出し、直接の道を開けて、制御の窓口が返事をするところまで確かめる。
 
 先に tools/psn_account_id.py --anywhere でサインインしておく。番地・番号・鍵は表示しない。
-手順は docs/01-from-anywhere.md の段階2と3。
+--play 秒 を付けると、続けて本体（rp-capture）で遊び始め、映像を build/far.h265 に書く。
+手順は docs/01-from-anywhere.md の段階2〜4。
 """
-import base64, json, os, pathlib, re, secrets, socket, ssl, sys, time, urllib.parse, urllib.request, uuid
+import base64, json, os, pathlib, re, secrets, select, socket, ssl, subprocess, sys, time, urllib.parse, urllib.request, uuid
 
 FILE = pathlib.Path.home() / ".config/open-remoteplay/psn.json"
 CLIENT = "ba495a24-818c-472b-b12d-ff231c1b5745:mvaiZkRsAsI1IBkY"  # PS Remote Play（Windows 版）
@@ -164,12 +165,10 @@ class Room:
             "to": [{"accountId": str(self.account), "deviceUniqueId": self.duid, "platform": "PS5"}]})
 
 
-def open_path(room, offer):
-    """直接の道を開ける。(UDP の口, PS5 の番地) を返す。"""
+def open_path(room, offer, udp, first_number):
+    """直接の道を開ける。(PS5 の番地, 合図への返事のしかた) を返す。"""
     _, number, theirs = offer
     room.send("RESULT", number, {})
-    udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    udp.bind(("0.0.0.0", 0))
     outside = endpoint_seen_outside(udp)
     say("自分の外側の番地: " + ("分かった" if outside else "分からない"))
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
@@ -186,7 +185,7 @@ def open_path(room, offer):
                 "candidate": places, "defaultRouteMacAddr": "",
                 "localPeerAddr": {"accountId": str(room.account), "platform": "REMOTE_PLAY"}, "localHashedId": name}
 
-    room.send("OFFER", 1, request(2, ([place("STATIC", outside)] if outside else []) + [place("LOCAL", inside)],
+    room.send("OFFER", first_number, request(2, ([place("STATIC", outside)] if outside else []) + [place("LOCAL", inside)],
                                   base64.b64encode(me).decode()))
     say("自分の番地を伝えました")
     ids = sid.to_bytes(2, "big") + (their_sid & 0xffff).to_bytes(2, "big")
@@ -223,7 +222,7 @@ def open_path(room, offer):
             home = chosen["type"] == "LOCAL" or who[0].startswith(("10.", "192.168."))
             chosen = {**chosen, **dict(zip(("mappedAddr", "mappedPort"), inside if home else outside or inside))}
             say(f"道が開きました（{chosen['type']}）")
-            room.send("ACCEPT", 2, request(0, [chosen], ""))
+            room.send("ACCEPT", first_number + 1, request(0, [chosen], ""))
             quiet = now + 1.5
         n = room.notices.next(time.monotonic() + .02)
         if n:
@@ -235,7 +234,50 @@ def open_path(room, offer):
             room.send("RESULT", m[1], {})
             say("PS5 も道を認めました")
     say(f"PS5 からの合図 {heard} 回")
-    return udp, path if path and accepted else None, answer
+    return path if path and accepted else None, answer
+
+
+def new_socket():
+    udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    udp.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1 << 20)
+    udp.bind(("0.0.0.0", 0))
+    return udp
+
+
+def play(room, first, second, at, secret, seconds):
+    """本体に2つの口を渡して遊び始める。頼まれたら2本目の道を開ける。"""
+    first.connect(at)
+    root = pathlib.Path(__file__).resolve().parent.parent
+    program = root / os.environ.get("BUILD", "build/unit") / "rp-capture"
+    app = subprocess.Popen([program, at[0], str(seconds), root / "build/far.h265", "hevc", "720", "30"],
+                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, pass_fds=(first.fileno(), second.fileno()),
+                           env={**os.environ, "PATHS": f"{first.fileno()},{second.fileno()}", "KBPS": "2000", "EACH_SECOND": "1"})
+    app.stdin.write(secret.hex() + "\n")
+    app.stdin.flush()
+    until = time.monotonic() + seconds + 60
+    while app.poll() is None and time.monotonic() < until:
+        n = room.notices.next(time.monotonic() + .1)
+        if n:
+            say("知らせ: " + n.get("dataType", "").rsplit("sys:", 1)[-1])
+            room.read(n)
+        if not select.select([app.stdout], [], [], 0)[0] or app.stdout.readline().strip() != "stream":
+            continue
+        say("本体が2本目の道を頼みました")
+        offer, end = room.take("OFFER"), time.monotonic() + 20
+        while not offer and time.monotonic() < end:
+            if n := room.notices.next(time.monotonic() + .1):
+                room.read(n)
+            offer = room.take("OFFER")
+        place, _ = open_path(room, offer, second, 3) if offer else (None, None)
+        if place:
+            second.connect(place)
+        else:
+            say("2本目の道が開きません" + ("" if offer else "（PS5 の申し出が来ない）"))
+        app.stdin.write("open\n" if place else "no\n")
+        app.stdin.flush()
+    if app.poll() is None:
+        app.terminate()
+    return app.wait() == 0
 
 
 def frame(kind, body):
@@ -301,7 +343,7 @@ def knock_control(udp, at, answer):
     return b" 200 " in line
 
 
-def call(token, duid, notices, web=WEB):
+def call(token, duid, notices, web=WEB, seconds=0):
     """PS5 を部屋に呼び、道を開ける。制御の窓口が返事をしたら True。"""
     made = fetch(f"{web}/sessionManager/v1/remotePlaySessions", token, {"remotePlaySessions": [{"members": [
         {"accountId": "me", "deviceUniqueId": "me", "platform": "me", "pushContexts": [{"pushContextId": str(uuid.uuid4())}]}]}]})
@@ -335,12 +377,18 @@ def call(token, duid, notices, web=WEB):
                 say("PS5 の番地の候補: " + "、".join(c["type"] for c in offer[2]["candidate"]))
         if not (joined and key and offer):
             return False
-        udp, at, answer = open_path(inbox, offer)
-        return bool(at) and knock_control(udp, at, answer)
+        with new_socket() as first, new_socket() as second:
+            at, answer = open_path(inbox, offer, first, 1)
+            if not at:
+                return False
+            if not seconds:
+                return knock_control(first, at, answer)
+            secret = account.to_bytes(8, "little") + base64.b64decode(data1) + base64.b64decode(data2) + key
+            return play(inbox, first, second, at, secret, seconds)
     finally:
         # 黙って抜けると、PS5 は2分以上「リモートプレイ中」のままで、ほかの機器が入れない。
         try:
-            inbox.send("TERMINATE", 3, {})
+            inbox.send("TERMINATE", 9, {})
         except OSError as e:
             say(f"やめると伝えられませんでした: {e}")
         fetch(f"{web}/sessionManager/v1/remotePlaySessions/{session}/members/me", token, method="DELETE",
@@ -354,4 +402,5 @@ if __name__ == "__main__":
     host = fetch(PUSH, token)["fqdn"]
     notices = Notices(host, token)
     say("知らせの窓口につながりました")
-    sys.exit(0 if call(token, consoles[0]["duid"], notices) else 1)
+    seconds = int(sys.argv[sys.argv.index("--play") + 1]) if "--play" in sys.argv else 0
+    sys.exit(0 if call(token, consoles[0]["duid"], notices, seconds=seconds) else 1)
