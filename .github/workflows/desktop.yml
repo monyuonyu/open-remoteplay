@@ -1,0 +1,51 @@
+name: Desktop
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libavcodec-dev libavutil-dev libasound2-dev libpulse-dev \
+            libpipewire-0.3-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev \
+            libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev libdecor-0-dev libdrm-dev libgbm-dev \
+            libgl1-mesa-dev libegl1-mesa-dev libdbus-1-dev libudev-dev
+      - if: runner.os == 'macOS'
+        run: brew install ffmpeg ninja pkgconf
+      - if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          # The LGPL build of FFmpeg, as libraries to link with and DLLs to go along.
+          name=ffmpeg-n7.1-latest-win64-lgpl-shared-7.1
+          curl -fsSL -o ffmpeg.zip "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/$name.zip"
+          7z x -bso0 ffmpeg.zip && mv "$name" ffmpeg
+      - if: runner.os != 'Windows'
+        run: cmake -S desktop -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+      - if: runner.os == 'Windows'
+        run: cmake -S desktop -B build -DFFMPEG_ROOT="$env:GITHUB_WORKSPACE/ffmpeg"
+      - run: cmake --build build --config Release --parallel
+      - shell: bash
+        run: |
+          mkdir out
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp build/Release/open-remoteplay.exe ffmpeg/bin/{avcodec,avutil,swresample}-*.dll out/
+          else
+            cp build/open-remoteplay out/
+          fi
+          cp LICENSE README.md out/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: open-remoteplay-${{ runner.os }}
+          path: out
