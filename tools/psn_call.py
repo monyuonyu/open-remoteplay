@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""PSN に仲立ちを頼んで PS5 を呼び出し、PS5 が自分の番地を知らせてくるところまで確かめる。
+"""PSN に仲立ちを頼んで PS5 を呼び出し、直接の道を開けて、制御の窓口が返事をするところまで確かめる。
 
 先に tools/psn_account_id.py --anywhere でサインインしておく。番地・番号・鍵は表示しない。
-手順は docs/01-from-anywhere.md の段階2。
+手順は docs/01-from-anywhere.md の段階2と3。
 """
 import base64, json, os, pathlib, re, secrets, socket, ssl, sys, time, urllib.parse, urllib.request, uuid
 
@@ -116,13 +116,155 @@ class Notices:
                 pass
 
 
+def endpoint_seen_outside(udp):
+    """自分が外からどう見えるか。STUN に聞く。"""
+    for server in (("stun.l.google.com", 19302), ("stun.cloudflare.com", 3478)):
+        number = secrets.token_bytes(12)
+        try:
+            to = socket.getaddrinfo(*server, socket.AF_INET, socket.SOCK_DGRAM)[0][4]
+            udp.sendto(b"\0\1\0\0\x21\x12\xa4\x42" + number, to)
+            udp.settimeout(2)
+            p = udp.recv(1500)
+        except OSError:
+            continue
+        at = 20
+        while p[8:20] == number and at + 12 <= len(p):
+            kind, size = int.from_bytes(p[at:at + 2], "big"), int.from_bytes(p[at + 2:at + 4], "big")
+            if kind == 0x20 and p[at + 5] == 1:
+                port = int.from_bytes(p[at + 6:at + 8], "big") ^ 0x2112
+                return socket.inet_ntoa(bytes(a ^ b for a, b in zip(p[at + 8:at + 12], b"\x21\x12\xa4\x42"))), port
+            at += 4 + (size + 3) // 4 * 4
+    return None
+
+
+class Room:
+    """部屋の中での伝言。"""
+    def __init__(self, token, session, account, duid, notices, web):
+        self.token, self.session, self.account, self.duid, self.notices, self.web = token, session, account, duid, notices, web
+        self.waiting = []
+
+    def read(self, notice):
+        """知らせが伝言なら (種類, 番号, 中身) をためる。"""
+        if not notice.get("dataType", "").endswith("rps:sessionMessage:created"):
+            return
+        body = notice["body"]["data"]["sessionMessage"]["payload"].split("body=", 1)[1]
+        body = json.loads(re.sub(r'"localPeerAddr":(?=[,}])', '"localPeerAddr":{}', body))  # 空のとき値が無い
+        self.waiting.append((body["action"], body["reqId"], body.get("connRequest") or {}))
+
+    def take(self, action):
+        for i, m in enumerate(self.waiting):
+            if m[0] == action:
+                return self.waiting.pop(i)
+        return None
+
+    def send(self, action, number, request):
+        body = json.dumps({"action": action, "reqId": number, "error": 0, "connRequest": request}, separators=(",", ":"))
+        fetch(f"{self.web}/sessionManager/v1/remotePlaySessions/{self.session}/sessionMessage", self.token, {
+            "channel": "remote_play:1", "payload": "ver=1.0, type=text, body=" + body,
+            "to": [{"accountId": str(self.account), "deviceUniqueId": self.duid, "platform": "PS5"}]})
+
+
+def open_path(room, offer):
+    """直接の道を開ける。(UDP の口, PS5 の番地) を返す。"""
+    _, number, theirs = offer
+    room.send("RESULT", number, {})
+    udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    udp.bind(("0.0.0.0", 0))
+    outside = endpoint_seen_outside(udp)
+    say("自分の外側の番地: " + ("分かった" if outside else "分からない"))
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.connect(("192.0.2.1", 9))  # 送りはしない。どの口から出るかを見るだけ
+        inside = s.getsockname()[0], udp.getsockname()[1]
+    me, sid = secrets.token_bytes(20), secrets.randbelow(0x7fff) + 1
+    peer, their_sid = base64.b64decode(theirs["localHashedId"]), theirs["sid"]
+
+    def place(kind, at):
+        return {"type": kind, "addr": at[0], "mappedAddr": "0.0.0.0", "port": at[1], "mappedPort": 0}
+
+    def request(nat, places, name):
+        return {"sid": sid, "peerSid": their_sid, "skey": base64.b64encode(bytes(16)).decode(), "natType": nat,
+                "candidate": places, "defaultRouteMacAddr": "",
+                "localPeerAddr": {"accountId": str(room.account), "platform": "REMOTE_PLAY"}, "localHashedId": name}
+
+    room.send("OFFER", 1, request(2, ([place("STATIC", outside)] if outside else []) + [place("LOCAL", inside)],
+                                  base64.b64encode(me).decode()))
+    say("自分の番地を伝えました")
+    ids = sid.to_bytes(2, "big") + (their_sid & 0xffff).to_bytes(2, "big")
+    knock = secrets.token_bytes(5)
+
+    def answer(p, who):
+        seen = bytes(a ^ b for a, b in zip(ids + ids[:2], socket.inet_aton(who[0]) + who[1].to_bytes(2, "big")))
+        udp.sendto(b"\7\0\0\0" + me.ljust(32, b"\0") + peer.ljust(32, b"\0") + ids + b"\0\0\0" + p[75:80] + seen + b"\0\0", who)
+
+    places = {(c["addr"], c["port"]): c for c in theirs["candidate"] if ":" not in c["addr"]}
+    path = accepted = None
+    heard, again, end, quiet = 0, 0.0, time.monotonic() + 20, None
+    udp.settimeout(.02)
+    while time.monotonic() < end and not (path and accepted and quiet and time.monotonic() > quiet):
+        now = time.monotonic()
+        if not path and now >= again:
+            again = now + .25
+            for at in places:
+                try:
+                    udp.sendto(b"\6\0\0\0" + me.ljust(32, b"\0") + peer.ljust(32, b"\0") + ids + b"\0\0\0" + knock + bytes(8), at)
+                except OSError:
+                    pass
+        try:
+            p, who = udp.recvfrom(1500)
+        except (TimeoutError, socket.timeout):
+            p = b""
+        if len(p) == 88 and p[0] == 6:
+            heard += 1
+            answer(p, who)
+        elif len(p) == 88 and p[0] == 7 and p[75:80] == knock and not path:
+            path = who
+            chosen = places.get(who) or place("STATIC", who)
+            say(f"道が開きました（{chosen['type']}）")
+            room.send("ACCEPT", 2, request(0, [chosen], ""))
+            quiet = now + 1.5
+        n = room.notices.next(time.monotonic() + .02)
+        if n:
+            room.read(n)
+        while m := room.take("RESULT"):
+            say(f"PS5 が伝言 {m[1]} を受け取りました")
+        if not accepted and (m := room.take("ACCEPT")):
+            accepted = True
+            room.send("RESULT", m[1], {})
+            say("PS5 も道を認めました")
+    say(f"PS5 からの合図 {heard} 回")
+    return udp, path if path and accepted else None, answer
+
+
+def knock_control(udp, at, answer):
+    """開いた道の上で、制御の窓口に最初のあいさつを送る。"""
+    hello = (b"\xc0\x16\x24\x4f\x24\x4f\x80\x30" + (0x1ff + secrets.randbelow(0x5e00)).to_bytes(2, "big") +
+             b"\x0b\1\1\0\1\0" + secrets.token_bytes(4) + b"\5\x82")
+    udp.settimeout(1)
+    for _ in range(8):
+        udp.sendto(hello, at)
+        try:
+            while True:
+                p, who = udp.recvfrom(1500)
+                say(f"届いた: {len(p)} バイト 先頭 {p[:1].hex()} {'同じ道' if who == at else '別の道'}")
+                if len(p) == 88 and p[0] == 6:
+                    answer(p, who)
+                if len(p) > 8 and p[2:6] == b"\x24\x4f\x24\x4f":
+                    say(f"制御の窓口の返事: 種類 {p[6]:02x}、{len(p)} バイト")
+                    return p[6] == 0xd0
+        except (TimeoutError, socket.timeout):
+            pass
+    say("制御の窓口から返事がありません")
+    return False
+
+
 def call(token, duid, notices, web=WEB):
-    """PS5 を部屋に呼ぶ。(部屋の番号, PS5 の申し出) を返す。"""
+    """PS5 を部屋に呼び、道を開ける。制御の窓口が返事をしたら True。"""
     made = fetch(f"{web}/sessionManager/v1/remotePlaySessions", token, {"remotePlaySessions": [{"members": [
         {"accountId": "me", "deviceUniqueId": "me", "platform": "me", "pushContexts": [{"pushContextId": str(uuid.uuid4())}]}]}]})
     room = made["remotePlaySessions"][0]
     session, account = room["sessionId"], int(room["members"][0]["accountId"])
     say("部屋ができました")
+    inbox = Room(token, session, account, duid, notices, web)
     try:
         data1, data2 = (base64.b64encode(secrets.token_bytes(16)).decode() for _ in range(2))
         first = json.dumps({"accountId": account, "roomId": 0, "sessionId": session, "clientType": "Windows",
@@ -144,13 +286,19 @@ def call(token, duid, notices, web=WEB):
                 joined = joined or any(m.get("deviceUniqueId", "").lower() == duid.lower() for m in data.get("members", []))
             elif kind.endswith("rps:customData1:updated"):
                 key = base64.b64decode(base64.b64decode(data["customData1"]))[:16]
-            elif kind.endswith("rps:sessionMessage:created"):
-                text = json.dumps(data).replace("\\", "")
-                if re.search(r'"action": ?"OFFER"', text):
-                    offer = text
-                    say("PS5 の番地の候補: " + "、".join(re.findall(r'"type": ?"(\w+)"', text)))
-        return session, offer
+            inbox.read(n)
+            if not offer and (offer := inbox.take("OFFER")):
+                say("PS5 の番地の候補: " + "、".join(c["type"] for c in offer[2]["candidate"]))
+        if not (joined and key and offer):
+            return False
+        udp, at, answer = open_path(inbox, offer)
+        return bool(at) and knock_control(udp, at, answer)
     finally:
+        # 黙って抜けると、PS5 は2分以上「リモートプレイ中」のままで、ほかの機器が入れない。
+        try:
+            inbox.send("TERMINATE", 3, {})
+        except OSError as e:
+            say(f"やめると伝えられませんでした: {e}")
         fetch(f"{web}/sessionManager/v1/remotePlaySessions/{session}/members/me", token, method="DELETE",
               headers={"X-PSN-SESSION-MANAGER-SESSION-IDS": session})
         say("部屋を片付けました")
@@ -162,4 +310,4 @@ if __name__ == "__main__":
     host = fetch(PUSH, token)["fqdn"]
     notices = Notices(host, token)
     say("知らせの窓口につながりました")
-    sys.exit(0 if call(token, consoles[0]["duid"], notices)[1] else 1)
+    sys.exit(0 if call(token, consoles[0]["duid"], notices) else 1)
