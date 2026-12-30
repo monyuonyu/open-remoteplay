@@ -339,8 +339,11 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
         measure()
     }
 
-    private fun belowTouchpad() =
-        if (controls.visibility == View.VISIBLE) min(controls.height.toFloat(), controls.width / 1.9f) * .2f else 0f
+    /** Measured on the whole screen: the controls themselves have no size yet when they're shown for the first time. */
+    private fun belowTouchpad(): Float {
+        val screen = controls.parent as View
+        return if (controls.visibility == View.VISIBLE) min(screen.height.toFloat(), screen.width / 1.9f) * .2f else 0f
+    }
 
     /** All the kilobytes since the game was opened. To be asked now and then, or it misses a session. */
     private fun total(line: IntArray): Int {
