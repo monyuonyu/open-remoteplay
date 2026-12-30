@@ -9,7 +9,7 @@
 #include <windows.h>
 // after windows.h
 #include <bcrypt.h>
-#elif defined(__linux__)
+#elif defined(__linux__) && !defined(__ANDROID__)  // Android has getrandom only from 9
 #include <sys/random.h>
 #else
 #include <stdlib.h>
@@ -32,7 +32,7 @@ void random(uint8_t* out, size_t size) {
 #if defined(_WIN32)
     if (::BCryptGenRandom(nullptr, out, static_cast<ULONG>(size), BCRYPT_USE_SYSTEM_PREFERRED_RNG) != 0)
         throw std::runtime_error("no random numbers");
-#elif defined(__linux__)
+#elif defined(__linux__) && !defined(__ANDROID__)  // Android has getrandom only from 9
     while (size > 0) {
         const auto n = ::getrandom(out, size, 0);
         if (n < 0 && errno == EINTR) continue;
