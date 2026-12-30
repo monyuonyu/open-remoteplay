@@ -34,7 +34,7 @@
 "Look again" = "もう一度探す";
 "None found. See that the PS5 is on, that this device is on the same network, and that this app may use the local network (Settings → Privacy & Security)." = "見つかりません。PS5 の電源、同じネットワークにいるか、ローカルネットワークの許可（設定 → プライバシーとセキュリティ）を確かめてください。";
 "The 8-digit number on your PS5" = "PS5 に出ている8桁の番号";
-"On the PS5: Settings → System → Remote Play → Link Device" = "PS5 の 設定 → システム → リモートプレイ → 機器をペアリング";
+"On the PS5: Settings → System → Remote Play → Link Device" = "PS5 の 設定 → システム → リモートプレイ → 機器をリンク";
 "Set up" = "登録する";
 "Use another PSN account" = "別の PSN アカウントを使う";
 "Checking…" = "確かめています…";

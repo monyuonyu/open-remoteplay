@@ -70,7 +70,7 @@ const ja: Words = {
   choose: '登録する PS5 を選んでください',
   noneFound: 'PS5 が見つかりません。電源とネットワークを確かめてください',
   pin: 'PS5 に出ている8桁の番号',
-  pinWhere: 'PS5 の 設定 → システム → リモートプレイ → 機器をペアリング',
+  pinWhere: 'PS5 の 設定 → システム → リモートプレイ → 機器をリンク',
   registering: '登録しています…',
   registered: (name: string) => `${name} を登録しました`,
   account: 'PSN のアカウント番号',
