@@ -11,6 +11,8 @@ adb root > /dev/null; sleep 3; adb wait-for-device
 adb install -r "$apk"
 # Its explanation of full screens would cover them.
 adb shell settings put secure immersive_mode_confirmations confirmed
+# The emulator's own first screen is at times too slow, and says so on top of ours. What we do wrong is in the log.
+adb shell settings put global hide_error_dialogs 1
 adb logcat -c
 
 trap 'echo "FAILED: line $LINENO, $BASH_COMMAND"; adb logcat -d > log.txt || true' ERR
