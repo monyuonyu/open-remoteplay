@@ -59,7 +59,7 @@ class MainActivity : Activity() {
         if (saved.contains("session")) {
             choice("${saved.getString("name", "PS5")} で遊ぶ") { startActivity(Intent(this, PlayActivity::class.java)) }
                 .requestFocus()
-            val rates = listOf(8000 to "通信量を抑える（8 Mbps まで）", 15000 to "標準（15 Mbps まで）", 30000 to "高画質・低遅延（30 Mbps まで）")
+            val rates = listOf(2000 to "最小（2 Mbps まで・30コマ）", 8000 to "通信量を抑える（8 Mbps まで）", 15000 to "標準（15 Mbps まで）", 30000 to "高画質・低遅延（30 Mbps まで）")
             val now = rates.indexOfFirst { it.first == saved.getInt("kbps", 15000) }
             choice("画質：${rates[now].second}") {
                 saved.edit().putInt("kbps", rates[(now + 1) % rates.size].first).apply()

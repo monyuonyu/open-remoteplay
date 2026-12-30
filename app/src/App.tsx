@@ -9,12 +9,13 @@ import {applyEvent, Button, restingPad, wantsToLeave} from './pad';
 // The console sends each picture at the rate it's asked for, so a higher rate
 // also brings pictures sooner.
 const qualities = [
+  {name: 'least', label: '最小（2 Mbps まで・30コマ）', hevc: true, height: 720, fps: 30, bitrateKbps: 2000},
   {name: 'light', label: '通信量を抑える（8 Mbps まで）', hevc: true, height: 1080, fps: 60, bitrateKbps: 8000},
   {name: 'normal', label: '標準（15 Mbps まで）', hevc: true, height: 1080, fps: 60, bitrateKbps: 15000},
   {name: 'high', label: '高画質・低遅延（30 Mbps まで）', hevc: true, height: 1080, fps: 60, bitrateKbps: 30000},
 ];
 type Quality = (typeof qualities)[number];
-const qualityNamed = (name: string): Quality => qualities.find((q) => q.name === name) ?? qualities[1];
+const qualityNamed = (name: string): Quality => qualities.find((q) => q.name === name) ?? qualities[2];
 
 // The console holds on to a connection that broke off for up to half a minute.
 const maxRetries = 12;

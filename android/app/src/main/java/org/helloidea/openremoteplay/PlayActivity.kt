@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.hardware.input.InputManager
 import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -31,6 +32,7 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
     private lateinit var status: TextView
     private lateinit var picture: SurfaceView
     private lateinit var controls: TouchControls
+    private lateinit var badge: LineBadge
     @Volatile private var wanted = false
     private var player = 0L  // set by the worker, under the lock
     private val lock = Any()
@@ -43,21 +45,24 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
         picture.holder.addCallback(this)
         picture.isFocusable = true
         picture.setOnCapturedPointerListener { _, e -> onTouchpad(e) }
-        controls = TouchControls(this, { showControls(false) }) { touched = it; send() }
+        controls = TouchControls(this, { showControls(false) }, ::showLine) { touched = it; send() }
         // A TV has no use for them, nor has a phone with a controller.
         showControls(!hasController())
         getSystemService(InputManager::class.java).registerInputDeviceListener(devices, main)
+        badge = LineBadge(this)
         status = TextView(this).apply { textSize = 20f; gravity = Gravity.CENTER }
         setContentView(FrameLayout(this).apply {
             addView(picture, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
             addView(status, FrameLayout.LayoutParams(-1, -1))
             addView(controls, FrameLayout.LayoutParams(-1, -1))
+            val gap = (12 * resources.displayMetrics.density).toInt()
+            addView(badge, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply { setMargins(gap, gap, gap, gap) })
             // While they're hidden, a touch brings them back.
             setOnTouchListener { v, e ->
                 if (e.actionMasked == MotionEvent.ACTION_UP) v.performClick()
                 true
             }
-            setOnClickListener { showControls(true) }
+            setOnClickListener { showControls(true); showLine() }
             addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ -> fit(r - l, b - t) }
         })
     }
@@ -96,6 +101,7 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
 
     override fun onDestroy() {
         super.onDestroy()
+        main.removeCallbacks(watch)
         getSystemService(InputManager::class.java).unregisterInputDeviceListener(devices)
         worker.shutdown()
     }
@@ -164,9 +170,10 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
         if (what == Native.RUMBLE) return rumble(detail.toInt())
         main.post {
             when {
-                what == Native.PLAYING -> { status.text = ""; retries = 0 }
+                what == Native.PLAYING -> { status.text = ""; retries = 0; showLine(); watchLine() }
                 what == Native.RETRY && retries++ < 12 -> {
                     status.text = "つなぎ直しています…"
+                    main.removeCallbacks(watch)
                     if (!worker.isShutdown) worker.execute {
                         disconnect()
                         Thread.sleep(2500)
@@ -176,6 +183,41 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
                 else -> leave(detail)
             }
         }
+    }
+
+    // --- How it's connected --------------------------------------------------
+
+    /** Only for a moment, and when there's something to say: a game needs its whole picture. */
+    private fun showLine() {
+        val line = synchronized(lock) { if (player == 0L) null else Native.line(player) } ?: return
+        badge.show(away(), narrow(line))
+    }
+
+    private fun away(): Boolean {
+        val manager = getSystemService(ConnectivityManager::class.java)
+        val now = manager.getNetworkCapabilities(manager.activeNetwork) ?: return false
+        return now.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ||
+            !now.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && !now.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+    }
+
+    /** The console has come down to less than half of what it was allowed. */
+    private fun narrow(line: IntArray) = line[1] in 1 until bitRate() / 2
+
+    private var wasNarrow = false
+    private val watch = object : Runnable {
+        override fun run() {
+            val line = synchronized(lock) { if (player == 0L) null else Native.line(player) } ?: return
+            val now = narrow(line)
+            if (now != wasNarrow) showLine()
+            wasNarrow = now
+            main.postDelayed(this, 2000)
+        }
+    }
+
+    private fun watchLine() {
+        wasNarrow = false
+        main.removeCallbacks(watch)
+        main.postDelayed(watch, 2000)
     }
 
     // --- The controller ---------------------------------------------------

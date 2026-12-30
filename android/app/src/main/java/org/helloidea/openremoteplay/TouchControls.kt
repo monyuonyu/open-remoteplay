@@ -15,7 +15,7 @@ import kotlin.math.min
 
 /** Buttons and sticks drawn over the picture, for playing without a controller. */
 @SuppressLint("ViewConstructor")
-class TouchControls(context: Context, private val onHide: () -> Unit, private val onChange: (Pad) -> Unit) : View(context) {
+class TouchControls(context: Context, private val onHide: () -> Unit, private val onMiss: () -> Unit, private val onChange: (Pad) -> Unit) : View(context) {
     private enum class Kind { BUTTON, L2, R2, LEFT_STICK, RIGHT_STICK, TOUCHPAD, DPAD, HIDE }
 
     /** Places are parts of the height, from the left edge or, when [fromRight], from the right one. */
@@ -122,7 +122,9 @@ class TouchControls(context: Context, private val onHide: () -> Unit, private va
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 val i = e.actionIndex
-                find(e.getX(i), e.getY(i))?.let { c ->
+                val hit = find(e.getX(i), e.getY(i))
+                if (hit == null) onMiss()
+                hit?.let { c ->
                     c.pointer = e.getPointerId(i)
                     if (c.kind == Kind.TOUCHPAD) {
                         padPressed = e.eventTime - padTouched < 300

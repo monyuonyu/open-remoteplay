@@ -143,9 +143,18 @@ NATIVE(jlong, start)(JNIEnv* env, jobject, jobject surface, jstring address, jst
     if (!window || !fill(c.sessionKey, native(env, session))) return 0;
     StreamSettings s;
     s.codec = Codec::Hevc;
-    s.bitrateKbps = static_cast<unsigned>(kbps);
+    s.limit(static_cast<unsigned>(kbps));
     return reinterpret_cast<jlong>(new Player(env, listener, window, native(env, address), c, s,
                                               native(env, decoder)));
+}
+
+// How the line does: ms that packets wait on the way, and the console's limit in kbit/s.
+NATIVE(jintArray, line)(JNIEnv* env, jobject, jlong player) {
+    const auto s = reinterpret_cast<Player*>(player)->session.statistics();
+    const jint values[] = {static_cast<jint>(s.queueMs), static_cast<jint>(s.targetKbps)};
+    const auto out = env->NewIntArray(2);
+    env->SetIntArrayRegion(out, 0, 2, values);
+    return out;
 }
 
 NATIVE(void, stop)(JNIEnv* env, jobject, jlong player) {

@@ -19,6 +19,7 @@ object Native {
     external fun wake(address: String, key: String)
     external fun register(address: String, account: ByteArray, pin: String): String
     external fun start(surface: Surface, address: String, key: String, session: String, kbps: Int, decoder: String, listener: Listener): Long
+    external fun line(player: Long): IntArray
     external fun stop(player: Long)
     external fun setPad(player: Long, buttons: Int, l2: Int, r2: Int, sticks: IntArray, fingers: IntArray)
 }

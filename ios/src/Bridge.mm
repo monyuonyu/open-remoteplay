@@ -213,7 +213,7 @@ struct Listener : SessionListener {
     std::copy(key->begin(), key->end(), c.sessionKey.begin());
     StreamSettings s;
     s.codec = Codec::Hevc;
-    s.bitrateKbps = static_cast<unsigned>(kbps);
+    s.limit(static_cast<unsigned>(kbps));
     _listener = std::make_unique<Listener>();
     _listener->layer = layer;
     _listener->handler = [handler copy];
