@@ -11,7 +11,9 @@ struct Home: View {
     @State private var busy = false
     @State private var playing = CommandLine.arguments.contains("-play")
     @State private var consoles: [RPConsole] = []
-    @State private var choosing = false, signingIn = false, typingPin = false
+    @State private var choosing = false
+    @State private var signingIn = false
+    @State private var typingPin = false
     @State private var chosen: RPConsole?
     @State private var typed = ""
     @Environment(\.openURL) private var openURL
