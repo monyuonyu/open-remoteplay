@@ -1,35 +1,148 @@
 #!/bin/bash
-# Run by CI on an emulator: does the app open, load its C++ and stay up?
+# Run by CI on an emulator: does the app open, load its C++, stay up, and look
+# right in both languages? `smoke-test.sh tv` is for a TV, without a touch screen.
+# All the accounts, keys and consoles here are made up.
 set -euo pipefail
 app=org.helloidea.openremoteplay
-adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+kind=${1:-phone}
+apk=${APK:-android/app/build/outputs/apk/debug/app-debug.apk}
+mkdir -p screens
+adb root > /dev/null; sleep 3; adb wait-for-device
+adb install -r "$apk"
 adb logcat -c
-screen() { sleep "$2"; adb exec-out screencap -p > "$1.png"; }
-adb shell am start -W -n $app/.MainActivity
-screen home 3
-# With an account and a console that isn't there, so nothing real is needed.
-adb shell "run-as $app sh -c 'mkdir -p shared_prefs && cat > shared_prefs/console.xml'" <<'X'
-<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
-<map><string name="account">AQIDBAUGBwg=</string><string name="address">192.0.2.1</string><string name="name">Test</string><string name="id">000000000000</string><string name="key">1a2b3c4d</string><string name="session">000102030405060708090a0b0c0d0e0f</string></map>
-X
-adb shell am force-stop $app
-adb shell am start -W -n $app/.MainActivity
-screen registered 3
-# The first press only leaves touch mode.
-for i in 1 2 3; do
-    adb shell input keyevent KEYCODE_ENTER
+
+fail() { echo "FAILED: $1"; adb exec-out screencap -p > screens/failed.png || true; adb logcat -d | tail -60; exit 1; }
+screen() { sleep "${2:-1}"; adb exec-out screencap -p > "screens/$kind-$lang-$1.png"; }
+texts() { adb exec-out uiautomator dump /dev/tty 2>/dev/null || true; }
+# Waits for one of the texts, given as English|Japanese.
+await() {
+    for _ in $(seq 1 "${2:-15}"); do
+        if texts | grep -qE "$1"; then return; fi
+        sleep 1
+    done
+    fail "'$1' doesn't show"
+}
+key() { adb shell input keyevent "$@"; }
+pad() { adb shell input gamepad keyevent "$@"; }
+# Presses what has this text, wherever it is.
+press() {
+    local at
+    at=$(texts | grep -oE "text=\"($1)\"[^>]*bounds=\"\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]" | head -1 | grep -oE '[0-9]+,[0-9]+' | tr ',\n' '  ')
+    [ -n "$at" ] || fail "no '$1' to press"
+    set -- $at
+    adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
+}
+resumed() { adb shell dumpsys activity activities | grep -qE "ResumedActivity.*$1"; }
+expect() { for _ in $(seq 1 "${2:-8}"); do resumed "$1" && return; sleep 1; done; fail "$1 isn't on the screen"; }
+home() { adb shell am force-stop $app; adb shell am start -W -n $app/.MainActivity > /dev/null; }
+stage() { home; adb shell am start -W -n $app/.Stage --es scene "$1" > /dev/null; }
+configure() { adb shell "run-as $app sh -c 'mkdir -p shared_prefs && cat > shared_prefs/console.xml'"; }
+# An account whose number is only right without a sign.
+number=17293822569226161429
+registered='<string name="account">Fc1bBwAAAPA=</string><string name="address">192.0.2.1</string><string name="name">Test</string><string name="id">000000000000</string><string name="key">1a2b3c4d</string><string name="session">000102030405060708090a0b0c0d0e0f</string>'
+
+try_language() {
+    lang=$1
+    adb shell am force-stop $app
+    adb shell cmd locale set-app-locales $app --user 0 --locales "$lang"
+    echo '<map></map>' | configure
+    home
+    await 'Set up a PS5|PS5 を登録する'
+    screen 1-welcome
+    if [ "$kind" = phone ]; then press 'Set up a PS5|PS5 を登録する'; else key DPAD_CENTER; fi
+    await 'Sign in to PSN|PSN にサインイン'
+    screen 2-sign-in
+    # With an account, but no console anywhere near.
+    echo '<map><string name="account">Fc1bBwAAAPA=</string></map>' | configure
+    home
+    await 'Set up a PS5|PS5 を登録する'
+    if [ "$kind" = phone ]; then press 'Set up a PS5|PS5 を登録する'; else key DPAD_CENTER; fi
+    await 'No PS5 found|PS5 が見つかりません'
+    screen 3-none-found
+
+    echo "<map>$registered</map>" | configure
+    home
+    await 'Not found at home|家の中に見つかりません'
+    screen 4-home
+    if [ "$kind" = phone ]; then
+        press 'PSN account number|PSN のアカウント番号'
+        await "$number"
+        screen 5-number
+        key BACK
+        await 'Not found at home|家の中に見つかりません'
+        press 'Play|遊ぶ'
+    else
+        key DPAD_CENTER
+    fi
+    expect PlayActivity
+    screen 6-connecting 0
+    # With no console there it has to give up, say why, and let one try again or leave.
+    await 'The PS5 can.t be found|PS5 が見つかりません' 25
+    screen 7-not-found
+    pad BUTTON_A  # the first press can go into leaving touch mode
     sleep 1
-    if adb shell dumpsys activity activities | grep -q 'ResumedActivity.*PlayActivity'; then opened=yes; break; fi
-done
-screen playing 0
-[ "${opened:-}" = yes ] || { echo "the game screen didn't open"; exit 1; }
-# With no console there it has to give up, and say why.
-for i in $(seq 1 20); do
+    if texts | grep -qE 'The PS5 can.t be found|PS5 が見つかりません'; then pad BUTTON_A; fi
     sleep 1
-    adb exec-out uiautomator dump /dev/tty 2>/dev/null | grep -q 'PS5 が見つかりません' && { told=yes; break; }
-done
-screen not-found 0
-[ "${told:-}" = yes ] || { echo "it didn't say that the console is missing"; exit 1; }
+    if texts | grep -qE 'The PS5 can.t be found|PS5 が見つかりません'; then fail "Try again does nothing"; fi
+    await 'The PS5 can.t be found|PS5 が見つかりません' 25
+    pad BUTTON_B
+    expect MainActivity
+
+    # The rest without a console: see Stage.kt.
+    stage way; screen 8-way 2
+    stage no-path; await 'PS5'; screen 9-no-path 3
+    stage playing; screen 10-playing 2
+    for q in busy playing; do
+        stage $q; sleep 3
+        adb shell input gamepad keycombination BUTTON_L1 BUTTON_R1 BUTTON_SELECT
+        await 'Stop playing|遊ぶのを終わる'
+        screen "11-panel-$q" 2
+    done
+    # Chosen with the controller alone, and closed with it.
+    pad DPAD_RIGHT; sleep 1; pad BUTTON_A; sleep 1
+    adb shell "run-as $app cat shared_prefs/console.xml" | grep -q 'name="kbps" value="30000"' || fail "the quality didn't change"
+    screen 12-changed 0
+    sleep 2
+    adb shell input gamepad keycombination BUTTON_L1 BUTTON_R1 BUTTON_SELECT
+    await 'Stop playing|遊ぶのを終わる'
+    pad BUTTON_B; sleep 1
+    if texts | grep -qE 'Stop playing|遊ぶのを終わる'; then fail "the panel doesn't close"; fi
+    resumed Stage || fail "closing the panel left the game"
+    adb shell input gamepad keycombination BUTTON_L1 BUTTON_R1 BUTTON_START
+    expect MainActivity
+}
+
+if [ "$kind" = phone ]; then
+    # The size of a usual phone. The emulator's own is that of a small one, for the end.
+    adb shell wm size 1080x2340; adb shell wm density 450
+    try_language en; try_language ja
+    adb shell wm size 720x1280; adb shell wm density 320
+    kind=small
+    for lang in en ja; do
+        adb shell cmd locale set-app-locales $app --user 0 --locales $lang
+        echo "<map>$registered</map>" | configure
+        home; screen 1-home 4
+        adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 1
+        screen 2-home-wide 3
+        adb shell settings put system user_rotation 0
+        stage no-path; screen 3-no-path 4
+        stage playing; sleep 3; adb shell input gamepad keycombination BUTTON_L1 BUTTON_R1 BUTTON_SELECT; screen 4-panel 2
+    done
+else
+    try_language en; try_language ja
+fi
+
+# Leaving while something hangs mustn't make the screen wait.
+lang=en
+stage stuck; sleep 2
+key HOME; sleep 2
+adb shell am start -W -n $app/.MainActivity | tee start.txt
+grep -q 'Status: ok' start.txt || fail "it hangs"
+# Lost again and again, it keeps trying and shows so.
+stage lost; await 'Connecting again|つなぎ直しています'
+
 adb logcat -d > log.txt
-if grep -E "FATAL EXCEPTION|Fatal signal|UnsatisfiedLinkError" -A20 log.txt; then exit 1; fi
+if grep -E "FATAL EXCEPTION|Fatal signal|UnsatisfiedLinkError|ANR in $app" -A20 log.txt; then exit 1; fi
+# Neither the keys nor the account may be in the log.
+if grep -iE "1a2b3c4d|0001020304050607|Fc1bBwAAAPA|$number" log.txt; then echo "a key is in the log"; exit 1; fi
 adb shell pidof $app
