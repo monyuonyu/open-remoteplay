@@ -72,9 +72,9 @@ struct Quality: Identifiable {
         Quality(kbps: 2000, name: say("Least"), detail: say("Keeps finding the least data that still plays")),
         Quality(kbps: 8000, name: say("Saver"), detail: say("Up to %d Mbps", 8)),
         Quality(kbps: 15000, name: say("Standard"), detail: say("Up to %d Mbps", 15)),
-        Quality(kbps: 30000, name: say("High"), detail: say("Up to %d Mbps. Best at home", 30)),
+        Quality(kbps: 240000, name: say("High"), detail: say("The best picture, the soonest. For playing at home")),
     ]
-    static let least = all[0]
+    static let least = all[0], high = all[3]
     static func of(_ kbps: Int) -> Quality { all.first { $0.kbps == kbps } ?? all[2] }
 }
 

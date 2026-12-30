@@ -11,6 +11,7 @@ struct Saved: Codable {
     var refresh: String?  // the key to call the console from afar
     var consoles: [Far]?  // those of the account
     var enough: Int?  // the least data that did, in kbit/s
+    var reach: Int?  // what the best quality begins with on this line, in kbit/s
     var meter: Bool?
 
     struct Far: Codable {
@@ -28,7 +29,8 @@ struct Saved: Codable {
         if let pretended = Trial.saved { return pretended }
         var found: CFTypeRef?
         guard SecItemCopyMatching(query.merging([kSecReturnData: true]) { $1 } as CFDictionary, &found) == errSecSuccess,
-              let data = found as? Data, let saved = try? JSONDecoder().decode(Saved.self, from: data) else { return Saved() }
+              let data = found as? Data, var saved = try? JSONDecoder().decode(Saved.self, from: data) else { return Saved() }
+        if saved.kbps == 30000 { saved.kbps = 240000 }  // what "High" used to be
         return saved
     }
 

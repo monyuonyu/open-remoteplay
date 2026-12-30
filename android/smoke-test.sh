@@ -22,8 +22,12 @@ screen() { sleep "${2:-1}"; adb exec-out screencap -p > "screens/$kind-$lang-$1.
 texts() { adb exec-out uiautomator dump /dev/tty 2>/dev/null || true; }
 # Waits for one of the texts, given as English|Japanese.
 await() {
+    local shown
     for _ in $(seq 1 "${2:-15}"); do
-        if texts | grep -qE "$1"; then return; fi
+        shown=$(texts)
+        if grep -qE "$1" <<< "$shown"; then return; fi
+        # The emulator's own first screen, not us.
+        if grep -q "Launcher isn.t responding" <<< "$shown"; then press Wait; fi
         sleep 1
     done
     fail "'$1' doesn't show"

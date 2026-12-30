@@ -25,7 +25,7 @@ constexpr Quality kQualities[] = {
     {StreamSettings::kLeastKbps, "Least", "最小", "Keeps finding the least data that still plays", "遊べるぎりぎりまで、自動で減らし続けます"},
     {8000, "Saver", "節約", "Up to 8 Mbps", "8 Mbps まで"},
     {15000, "Standard", "標準", "Up to 15 Mbps", "15 Mbps まで"},
-    {30000, "High", "高画質", "Up to 30 Mbps. For playing at home", "30 Mbps まで。家の中向き"},
+    {StreamSettings::kMostKbps, "High", "高画質", "The best picture, the soonest. For playing at home", "いちばんきれいで、いちばん速い。家の中向き"},
 };
 constexpr Uint64 kNever = ~Uint64{0};
 
@@ -559,7 +559,8 @@ StreamSettings App::stream() const {
     if (fixed_) return *fixed_;
     StreamSettings s;
     s.codec = Codec::Hevc;
-    s.limit(settings_.kbps);
+    // The most at first, then what the line has taken.
+    s.limit(settings_.kbps == StreamSettings::kMostKbps && settings_.reachKbps ? settings_.reachKbps : settings_.kbps);
     if (settings_.kbps <= StreamSettings::kLeastKbps) {
         // Begins a little above what was enough the last time.
         s.thrifty = true;
@@ -690,7 +691,7 @@ void App::hear() {
 
 // The console has come down to less than half of what it was allowed.
 bool App::narrow(const Statistics& s) const {
-    return kbps() > StreamSettings::kLeastKbps && s.targetKbps > 0 && s.targetKbps < std::min(kbps(), began_) / 2;
+    return kbps() > StreamSettings::kLeastKbps && s.targetKbps > 0 && s.targetKbps < std::min({kbps(), began_, 30000u}) / 2;
 }
 
 void App::second() {
@@ -712,7 +713,11 @@ void App::second() {
         badge(std::string(home_ ? say("At home", "家の中") : say("From away", "外から")) +
                   (isNarrow ? say(" · the line is busy, so the picture is simpler", "・回線が混んでいるので画質を下げています") : ""), isNarrow, 3000);
     wasNarrow_ = isNarrow;
-    // What was enough goes on to the next time.
+    // What the line takes goes on to the next time, and so does what was enough.
+    if (!fixed_ && settings_.kbps == StreamSettings::kMostKbps && s.nextKbps && s.nextKbps != settings_.reachKbps) {
+        settings_.reachKbps = s.nextKbps;
+        save();
+    }
     if (fixed_ || settings_.kbps > StreamSettings::kLeastKbps || s.enoughKbps == 0) return;
     if (s.enoughKbps != settings_.enoughKbps) {
         settings_.enoughKbps = s.enoughKbps;

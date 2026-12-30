@@ -57,6 +57,7 @@ typedef NS_ENUM(NSInteger, RPEvent) { RPEventConnected, RPEventPlaying, RPEventE
 @property(readonly) NSInteger targetKbps;  // what the console allows itself by now
 @property(readonly) int64_t bytes;
 @property(readonly) NSInteger enoughKbps;  // when thrifty: the least that did, or 0
+@property(readonly) NSInteger nextKbps;  // at high rates: what to begin with the next time, or 0
 @property(readonly) BOOL stuck;  // when thrifty: it takes a new session to get enough again
 @end
 

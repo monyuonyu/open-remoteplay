@@ -8,6 +8,7 @@
 #include <stdexcept>
 
 #include "../../core/src/text.h"
+#include "rp/session.h"
 
 namespace rp {
 namespace {
@@ -124,6 +125,8 @@ Settings loadSettings() {
     const auto json = read("settings.json");
     Settings s;
     s.kbps = number(json, "kbps", s.kbps);
+    if (s.kbps == 30000) s.kbps = StreamSettings::kMostKbps;  // what "High" used to be
+    s.reachKbps = number(json, "reach_kbps", 0);
     s.enoughKbps = number(json, "enough_kbps", 0);
     s.meter = number(json, "meter", 0) != 0;
     s.full = number(json, "full_screen", 1) != 0;
@@ -131,7 +134,7 @@ Settings loadSettings() {
 }
 
 void saveSettings(const Settings& s) {
-    write("settings.json", "{\"kbps\": \"" + std::to_string(s.kbps) + "\", \"enough_kbps\": \"" + std::to_string(s.enoughKbps) +
+    write("settings.json", "{\"kbps\": \"" + std::to_string(s.kbps) + "\", \"reach_kbps\": \"" + std::to_string(s.reachKbps) + "\", \"enough_kbps\": \"" + std::to_string(s.enoughKbps) +
                                "\", \"meter\": \"" + (s.meter ? "1" : "0") + "\", \"full_screen\": \"" + (s.full ? "1" : "0") + "\"}");
 }
 

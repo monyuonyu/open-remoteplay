@@ -95,7 +95,7 @@ The file isn't signed: sign it with your own Apple account, with a tool such as 
 | Least | 720p, 60 fps | finds it by itself, about 1–2 Mbps |
 | Saver | 1080p, 60 fps | 8 Mbps |
 | Standard | 1080p, 60 fps | 15 Mbps |
-| High | 1080p, 60 fps | as much as it takes, the soonest |
+| High | 1080p, 60 fps | whatever the line takes; 30 Mbps on Vega OS |
 
 **L1 + R1 + OPTIONS** on the controller ends the game on the Fire TV, Android and iOS. On a computer it opens the
 panel, F1 does too, and Esc stops; "Keys" on its first screen shows how to play with the keyboard.

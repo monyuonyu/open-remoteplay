@@ -211,7 +211,12 @@ final class Player: ObservableObject {
 
     private var away: Bool { far != nil || !Connection.shared.isLocal }
     /// A mobile network rarely holds more, and slowing down takes the console a few seconds.
-    private var rate: Int { Connection.shared.isMetered ? min(saved.kbps, 8000) : saved.kbps }
+    private var rate: Int {
+        if Connection.shared.isMetered { return min(saved.kbps, 8000) }
+        guard saved.kbps == Quality.high.kbps else { return saved.kbps }
+        // The internet isn't for bursts like that. At home the most at first, then what the line has taken.
+        return far != nil ? 30000 : saved.reach ?? saved.kbps
+    }
     private var isThrifty: Bool { saved.kbps == Quality.least.kbps }
     /// Where to begin looking for the least data: a little above what was enough the last time. 0 for the other qualities.
     private var thrifty: Int {
@@ -247,12 +252,16 @@ final class Player: ObservableObject {
         reading.total = earlier + latest
         reading.away = away
         // The console has come down to less than half of what it was allowed.
-        reading.narrow = !isThrifty && line.targetKbps > 0 && line.targetKbps < rate / 2
+        reading.narrow = !isThrifty && line.targetKbps > 0 && line.targetKbps < min(rate, 30000) / 2
         if reading.narrow != wasNarrow { showLine() }
     }
 
     /// What was enough goes on to the next time. Now and then a scene wants more than the console gives by itself.
     private func learn(_ line: RPLine) {
+        if saved.kbps == Quality.high.kbps, line.nextKbps > 0, line.nextKbps != saved.reach {
+            saved.reach = line.nextKbps
+            saved.store()
+        }
         guard isThrifty, line.enoughKbps > 0 else { return }
         if line.enoughKbps != saved.enough {
             saved.enough = line.enoughKbps

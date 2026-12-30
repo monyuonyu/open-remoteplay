@@ -248,6 +248,7 @@ struct Paths : PathOpener {
         _targetKbps = s.targetKbps;
         _bytes = static_cast<int64_t>(s.bytes);
         _enoughKbps = s.enoughKbps;
+        _nextKbps = s.nextKbps;
         _stuck = s.stuck;
     }
     return self;

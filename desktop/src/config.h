@@ -16,6 +16,7 @@ struct Config {
 // What was chosen on the screens, and what "Least" found out.
 struct Settings {
     unsigned kbps = 15000;
+    unsigned reachKbps = 0;  // what High begins with; 0 while that's not known
     unsigned enoughKbps = 0;
     bool meter = false, full = true;
 };

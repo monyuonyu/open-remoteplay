@@ -95,7 +95,7 @@ Xcode で[ビルド](docs/building.md)してください。無料のアカウン
 | 最小 | 720p・60fps | 自動で探す。約 1〜2 Mbps |
 | 節約 | 1080p・60fps | 8 Mbps |
 | 標準 | 1080p・60fps | 15 Mbps |
-| 高画質 | 1080p・60fps | 決めない。いちばん速く届く |
+| 高画質 | 1080p・60fps | 回線に合わせる（Vega OS は 30 Mbps） |
 
 コントローラーの **L1 + R1 + OPTIONS** で、Fire TV・Android・iOS では終わります。パソコンでは操作パネルが開きます
 （F1 でも開きます。Esc で終わり）。
