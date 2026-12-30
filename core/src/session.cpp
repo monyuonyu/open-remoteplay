@@ -63,8 +63,8 @@ std::string launchSpec(const StreamSettings& s, const Block& handshakeKey) {
     char stream[256];
     std::snprintf(stream, sizeof stream,
                   R"("streamResolutions":[{"resolution":{"width":%u,"height":%u},"maxFps":%u,"score":10}],)"
-                  R"("network":{"bwKbpsSent":%u,"bwLoss":0.001000,"mtu":1280,"rtt":1,"ports":[53,2053]},)",
-                  s.width, s.height, s.fps, s.bitrateKbps);
+                  R"("network":{"bwKbpsSent":%u,"bwLoss":0.001000,"mtu":%u,"rtt":1,"ports":[53,2053]},)",
+                  s.width, s.height, s.fps, s.bitrateKbps, s.packetSize);
     return std::string(R"({"sessionId":"sessionId4321",)") + stream +
            R"("slotId":1,"appSpecification":{"minFps":30,"minBandwidth":0,"extTitleId":"ps3",)"
            R"("version":1,"timeLimit":1,"startTimeout":100,"afkTimeout":100,"afkTimeoutDisconnect":100},)"
@@ -435,8 +435,17 @@ private:
 
         takion_.send = [this](const uint8_t* p, size_t n) { net::send(udp_->handle(), p, n); };
         takion_.onMessage = [this](uint8_t type, const uint8_t* p, size_t n) { onMessage(type, p, n); };
-        takion_.onVideo = [this](const VideoPacket& p) { assembler_.push(p, Clock::now()); };
-        takion_.onAudio = [this](const AudioPacket& p) { onAudio(p); };
+        takion_.onVideo = [this](const VideoPacket& p) {
+            const bool spare = p.unit + p.parities >= p.units;
+            (spare ? stats_.spareBytes : stats_.pictureBytes) += p.size;
+            ++(spare ? stats_.sparePackets : stats_.picturePackets);
+            assembler_.push(p, Clock::now());
+        };
+        takion_.onAudio = [this](const AudioPacket& p) {
+            (p.haptics ? stats_.hapticBytes : stats_.soundBytes) += p.packetSize * (p.current + p.repeated);
+            ++(p.haptics ? stats_.hapticPackets : stats_.soundPackets);
+            onAudio(p);
+        };
         assembler_.onFrame = [this](AssembledFrame&& f) { onFrame(std::move(f)); };
         assembler_.onLost = [this](uint16_t first, uint16_t last) { onLost(first, last); };
 

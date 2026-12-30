@@ -124,6 +124,7 @@ int main(int argc, char** argv) {
         const std::string a = argv[i];
         if (a == "--h264") settings.codec = Codec::H264;
         else if (a == "--720") settings.width = 1280, settings.height = 720, settings.bitrateKbps = 10000;
+        else if (a == "--least") settings.limit(StreamSettings::kLeastKbps);
         else if (a == "--kbps" && i + 1 < argc) settings.bitrateKbps = static_cast<unsigned>(std::atoi(argv[++i]));
         else if (a == "--window") full = false;
         else if (a == "setup") setup = true;

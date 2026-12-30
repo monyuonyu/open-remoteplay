@@ -27,7 +27,7 @@ val Context.saved: SharedPreferences get() = getSharedPreferences("console", Con
 class Quality(val kbps: Int, val name: String, val detail: String)
 
 val qualities = listOf(
-    Quality(2000, "最小", "2 Mbps まで・30コマ。通信量を気にするとき"),
+    Quality(2000, "最小", "約 1 Mbps・30コマ。通信量を気にするとき"),
     Quality(8000, "節約", "8 Mbps まで・60コマ"),
     Quality(15000, "標準", "15 Mbps まで・60コマ"),
     Quality(30000, "高画質", "30 Mbps まで・60コマ。家の中向き"),

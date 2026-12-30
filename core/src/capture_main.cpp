@@ -1,8 +1,8 @@
 // Streams for a while and writes the video as it came: rp-capture ADDRESS
 // SECONDS OUTPUT [h264|hevc] [height] [fps] [tap]. Reads the keys as two lines of
 // standard input: the registration key and the session key, in hexadecimal. With DROP=N in
-// the environment, one packet in N is thrown away; KBPS=N sets the bit rate to ask for, and
-// EACH_SECOND=1 says how every second went.
+// the environment, one packet in N is thrown away; KBPS=N sets the bit rate to ask for,
+// LEAST=1 asks for the least data, and EACH_SECOND=1 says how every second went.
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -111,6 +111,7 @@ int main(int argc, char** argv) {
     if (argc > 6) s.fps = static_cast<unsigned>(std::atoi(argv[6]));
 
     if (const char* const rate = std::getenv("KBPS")) s.bitrateKbps = static_cast<unsigned>(std::atoi(rate));
+    if (std::getenv("LEAST")) s.limit(StreamSettings::kLeastKbps);  // as the apps do it
     if (const char* const drop = std::getenv("DROP")) s.dropOneIn = static_cast<unsigned>(std::atoi(drop));
 
     Capture capture(argv[3]);
@@ -157,5 +158,19 @@ int main(int argc, char** argv) {
                  (unsigned long long)t.lost, (unsigned long long)t.skipped, double(t.videoBytes) / 1e6,
                  (unsigned long long)capture.audio, (unsigned long long)t.packets, (unsigned long long)t.packetsLost,
                  t.frames ? double(t.assemblyMicros) / double(t.frames) / 1000 : 0, double(t.assemblyMicrosMax) / 1000);
+    const double all = double(t.bytes), seconds = std::atoi(argv[2]);
+    const auto part = [&](const char* name, uint64_t bytes, uint64_t packets) {
+        std::fprintf(stderr, "  %-14s %6.0f kbit/s %5.1f%%  %5.0f 個/秒\n", name, double(bytes) * 8 / 1000 / seconds,
+                     100 * double(bytes) / all, double(packets) / seconds);
+    };
+    const auto packets = t.picturePackets + t.sparePackets + t.soundPackets + t.hapticPackets;
+    const auto contents = t.pictureBytes + t.spareBytes + t.soundBytes + t.hapticBytes;
+    std::fprintf(stderr, "受け取った量の内訳\n");
+    part("映像", t.pictureBytes, t.picturePackets);
+    part("予備データ", t.spareBytes, t.sparePackets);
+    part("音", t.soundBytes, t.soundPackets);
+    part("振動", t.hapticBytes, t.hapticPackets);
+    part("見出しなど", t.bytes - contents, 0);
+    part("合計", t.bytes, packets);
     return t.frames == 0;
 }

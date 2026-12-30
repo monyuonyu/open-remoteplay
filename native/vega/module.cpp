@@ -152,7 +152,7 @@ void RemotePlay::play(std::string window, bool hevc, double height, double fps, 
     stream.height = static_cast<unsigned>(height);
     stream.width = stream.height * 16 / 9;
     stream.fps = static_cast<unsigned>(fps);
-    stream.bitrateKbps = static_cast<unsigned>(bitrateKbps);
+    stream.limit(static_cast<unsigned>(bitrateKbps));
     stream.dropOneIn = s.dropOneIn;
     // Weakly held: the player belongs to what it reports to.
     const std::weak_ptr<Shared> weak = shared_;

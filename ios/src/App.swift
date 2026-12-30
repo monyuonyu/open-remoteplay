@@ -18,7 +18,7 @@ struct Home: View {
     @State private var typed = ""
     @Environment(\.openURL) private var openURL
 
-    private let rates = [2000: "最小（2 Mbps まで・30コマ）", 8000: "通信量を抑える（8 Mbps まで）", 15000: "標準（15 Mbps まで）", 30000: "高画質・低遅延（30 Mbps まで）"]
+    private let rates = [2000: "最小（約 1 Mbps・30コマ）", 8000: "通信量を抑える（8 Mbps まで）", 15000: "標準（15 Mbps まで）", 30000: "高画質・低遅延（30 Mbps まで）"]
 
     var body: some View {
         VStack(spacing: 18) {

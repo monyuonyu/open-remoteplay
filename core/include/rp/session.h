@@ -18,16 +18,22 @@ struct StreamSettings {
     Codec codec = Codec::H264;
     unsigned width = 1920, height = 1080, fps = 60;
     unsigned bitrateKbps = 15000;
-    // For the least data, half the pictures: what they add up to depends on
-    // their number much more than on their size.
+    unsigned packetSize = 1280;  // of IP: goes through a VPN and mobile networks
+    // For the least data, half the pictures, in small packets. The console adds
+    // at least one spare packet to every picture, as large as the others, and
+    // counts it all towards the limit; when that's too low it leaves out
+    // pictures. With less than 1700 it does so here, and packets of 300 it
+    // refuses. The size of the pictures makes no difference.
     void limit(unsigned kbps) {
         bitrateKbps = kbps;
         if (kbps > kLeastKbps) return;
+        bitrateKbps = 1700;
+        packetSize = 400;
         width = 1280;
         height = 720;
         fps = 30;
     }
-    static constexpr unsigned kLeastKbps = 2000;  // with less, the console leaves out whole pictures
+    static constexpr unsigned kLeastKbps = 2000;
     unsigned dropOneIn = 0;  // for tests: ignore one stream packet in this many
 };
 
@@ -74,6 +80,9 @@ struct Statistics {
     uint64_t frames = 0, keyframes = 0, restored = 0, lost = 0, skipped = 0;
     uint64_t videoBytes = 0, packets = 0, packetsLost = 0;
     uint64_t bytes = 0;  // everything the stream received, spare data included
+    // Of that, what was in the pictures' packets, spare ones, sound and vibration
+    uint64_t pictureBytes = 0, spareBytes = 0, soundBytes = 0, hapticBytes = 0;
+    uint64_t picturePackets = 0, sparePackets = 0, soundPackets = 0, hapticPackets = 0;
     uint64_t assemblyMicros = 0;  // total, from a frame's first packet to its delivery
     uint64_t assemblyMicrosMax = 0;
     double roundTripMs = 0, queueMs = 0;  // the second is what of it was spent waiting on the way
