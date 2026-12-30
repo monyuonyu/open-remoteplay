@@ -17,8 +17,9 @@
 | 機種 | 状態 |
 |---|---|
 | Fire TV（Vega OS） | 遊べる |
-| Linux | 通信部分は動く。次に、遊べる画面を作る |
-| Windows、macOS、Android、iOS、Fire OS | 予定 |
+| Linux | 映像を GPU（VAAPI）で復号して動く。試験は少しだけ |
+| Windows、macOS | ビルドできる。PS5 につなぐのはまだ試していない |
+| Android、iOS、Fire OS | 予定 |
 
 ## 使い方と作り
 

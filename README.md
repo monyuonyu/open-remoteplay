@@ -19,8 +19,9 @@ the home, PS4.
 | Platform | State |
 |---|---|
 | Fire TV (Vega OS) | plays |
-| Linux | the core works; a window to play in is next |
-| Windows, macOS, Android, iOS, Fire OS | planned |
+| Linux | streams, decoded by the graphics hardware (VAAPI); little tested |
+| Windows, macOS | builds; not run against a console yet |
+| Android, iOS, Fire OS | planned |
 
 ## How it's built
 
@@ -39,6 +40,11 @@ Settings → System → Remote Play → Link Device:
     tools/psn_account_id.py            # sign in on Sony's own page; only the ID is kept
     echo 12345678 | tools/register.py CONSOLE_ADDRESS
     tools/capture.py 10 video.h265 hevc 1080 60
+
+To play on a computer, once registered (needs FFmpeg's libavcodec):
+
+    cmake -S desktop -B build/desktop -G Ninja && cmake --build build/desktop
+    build/desktop/open-remoteplay      # Esc leaves, F11 leaves full screen
 
 For the Fire TV, with the [Vega SDK](https://developer.amazon.com/docs/vega/latest/install-vega-sdk.html)
 installed and the stick in developer mode over TCP/IP:
