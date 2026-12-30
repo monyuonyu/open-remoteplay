@@ -1,0 +1,46 @@
+name: iOS
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: git submodule update --init --recursive --depth 1 third_party/mbedtls third_party/opus
+      - name: Build for the simulator
+        run: |
+          cmake -S ios -B build/sim -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphonesimulator \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0
+          cmake --build build/sim --config Release --target OpenRemoteplay -- -quiet CODE_SIGNING_ALLOWED=NO
+      # Opens it without a console around: does it stay up, and give up properly?
+      - name: Open it
+        timeout-minutes: 10
+        run: |
+          app=org.helloidea.openremoteplay
+          device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print([d["udid"] for k,v in json.load(sys.stdin)["devices"].items() if "iOS" in k for d in v if "iPhone" in d["name"]][-1])')
+          xcrun simctl boot "$device" && xcrun simctl bootstatus "$device" -b
+          xcrun simctl install "$device" "$(find build/sim -name OpenRemoteplay.app -type d | head -1)"
+          xcrun simctl launch "$device" $app && sleep 6
+          xcrun simctl io "$device" screenshot home.png
+          xcrun simctl terminate "$device" $app
+          xcrun simctl launch "$device" $app -play && sleep 2
+          xcrun simctl io "$device" screenshot playing.png && sleep 10
+          xcrun simctl io "$device" screenshot not-found.png
+          xcrun simctl spawn "$device" launchctl list | grep $app
+      - name: Build for devices, unsigned
+        run: |
+          cmake -S ios -B build/device -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0
+          cmake --build build/device --config Release --target OpenRemoteplay -- -quiet CODE_SIGNING_ALLOWED=NO
+          mkdir Payload && cp -R "$(find build/device -name OpenRemoteplay.app -type d | head -1)" Payload/
+          zip -qry open-remoteplay-unsigned.ipa Payload
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: open-remoteplay-ios
+          path: |
+            *.png
+            *.ipa
