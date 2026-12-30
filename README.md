@@ -41,7 +41,8 @@ Settings → System → Remote Play → Link Device:
     echo 12345678 | tools/register.py CONSOLE_ADDRESS
     tools/capture.py 10 video.h265 hevc 1080 60
 
-To play on a computer, once registered (needs FFmpeg's libavcodec):
+To play on a computer (needs FFmpeg's libavcodec, and curl). The first time, it
+finds the console and registers with it, asking on the terminal:
 
     cmake -S desktop -B build/desktop -G Ninja && cmake --build build/desktop
     build/desktop/open-remoteplay      # Esc leaves, F11 leaves full screen

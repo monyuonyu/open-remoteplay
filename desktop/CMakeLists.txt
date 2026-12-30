@@ -18,7 +18,7 @@ set(SDL_STATIC ON CACHE BOOL "" FORCE)
 set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
 add_subdirectory(${ROOT}/third_party/SDL ${CMAKE_BINARY_DIR}/SDL EXCLUDE_FROM_ALL)
 
-add_executable(open-remoteplay src/main.cpp src/audio.cpp src/config.cpp src/pad.cpp src/video.cpp)
+add_executable(open-remoteplay src/main.cpp src/audio.cpp src/config.cpp src/pad.cpp src/setup.cpp src/video.cpp)
 target_link_libraries(open-remoteplay PRIVATE rpcore opus SDL3::SDL3-static)
 # FFMPEG_ROOT: a folder with include/ and lib/, where there's no pkg-config.
 if(FFMPEG_ROOT)
