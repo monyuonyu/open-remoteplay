@@ -416,6 +416,7 @@ void controller(Tester& t) {
     const auto push = [&](SDL_GamepadButton b) { hold(b, true); hold(b, false); };
     t.open();
     t.rest(300);
+    SDL_Log("the window is %s", SDL_GetKeyboardFocus() ? "in front" : "behind");
     push(SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
     t.photo("home-by-controller");
     push(SDL_GAMEPAD_BUTTON_DPAD_LEFT);
@@ -476,6 +477,8 @@ int main(int argc, char** argv) {
     }
     if (clip.size() < 10) return std::fprintf(stderr, "no clip\n"), 2;
     if (argc > 2) std::filesystem::create_directories(folder = argv[2]);
+    // A window that isn't in front gets nothing from a controller, as it should be. But on CI's Mac no window is.
+    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) return std::fprintf(stderr, "%s\n", SDL_GetError()), 1;
     for (const auto l : {Language::Japanese, Language::English}) {
         // Never the settings of whoever runs this.
