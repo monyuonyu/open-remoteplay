@@ -7,6 +7,8 @@ import android.graphics.Color
 import android.hardware.input.InputManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.wifi.WifiManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -105,8 +107,20 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
         if (focused) picture.requestPointerCapture()
     }
 
+    /**
+     * To save power, Wi-Fi sleeps between looking for what has come in. That made some pictures
+     * a tenth of a second late and more, so it's kept awake for as long as there's a game.
+     */
+    private val awake by lazy {
+        @Suppress("DEPRECATION")  // what replaced it begins with Android 10
+        applicationContext.getSystemService(WifiManager::class.java).createWifiLock(
+            if (Build.VERSION.SDK_INT >= 29) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else WifiManager.WIFI_MODE_FULL_HIGH_PERF,
+            "open-remoteplay").apply { setReferenceCounted(false) }
+    }
+
     override fun surfaceCreated(holder: SurfaceHolder) {
         wanted = true
+        awake.acquire()
         worker.execute(::connect)
     }
 
@@ -116,6 +130,7 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
         // The decoder must be off the surface before this returns.
         wanted = false
         worker.submit(::disconnect).get()
+        awake.release()
     }
 
     override fun onDestroy() {

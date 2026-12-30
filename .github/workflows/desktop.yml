@@ -36,7 +36,7 @@ jobs:
         run: |
           # The LGPL build of FFmpeg, as libraries to link with and DLLs to go along.
           name=ffmpeg-n9.1-latest-win64-lgpl-shared-9.1
-          curl -fsSL -o ffmpeg.zip "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/$name.zip"
+          curl -fsSL --retry 8 --retry-all-errors --retry-delay 45 -o ffmpeg.zip "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/$name.zip"
           7z x -bso0 ffmpeg.zip && mv "$name" ffmpeg
       - if: runner.os != 'Windows'
         run: cmake -S desktop -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
