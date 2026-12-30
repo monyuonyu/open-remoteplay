@@ -154,6 +154,24 @@ const LineBadge = ({narrow}: {narrow: boolean}) => {
   );
 };
 
+// What has to happen before there's a picture: what's done, what's going on,
+// and what's still to come.
+const Steps = ({names, now}: {names: string[]; now: number}) => (
+  <View style={[styles.card, styles.steps]}>
+    <Text style={styles.stepsTitle}>PS5 につないでいます</Text>
+    {names.map((name, i) => (
+      <View key={name} style={styles.step}>
+        {i === now ? <ActivityIndicator size="small" color="#7a96ff" style={styles.mark} /> : (
+          <View style={[styles.mark, styles.ring, i < now && styles.done]}>
+            {i < now ? <View style={styles.tick} /> : null}
+          </View>
+        )}
+        <Text style={[styles.stepText, i > now && styles.later]}>{name}</Text>
+      </View>
+    ))}
+  </View>
+);
+
 const Register = ({onDone}: {onDone: (message: string) => void}) => {
   const [consoles, setConsoles] = useState<FoundConsole[] | null>(null);
   const [chosen, setChosen] = useState<FoundConsole | null>(null);
@@ -220,12 +238,15 @@ const Register = ({onDone}: {onDone: (message: string) => void}) => {
   );
 };
 
+const firstSteps = ['PS5 を探す', '接続する', '映像を受け取る'];
+
 const Game = ({quality, onLeave, lastCircle}: {
   quality: Quality;
   onLeave: (message: string) => void;
   lastCircle: React.MutableRefObject<number>;
 }) => {
-  const [stage, setStage] = useState('準備しています…');
+  const [names, setNames] = useState(firstSteps);
+  const [now, setNow] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [narrow, setNarrow] = useState(false);
   const surface = useRef('');
@@ -246,7 +267,10 @@ const Game = ({quality, onLeave, lastCircle}: {
 
   useEffect(() => {
     native.setListener((type, text, values) => {
-      if (type === 'stage') setStage(text);
+      if (type === 'stage') {
+        if (text.includes('起こして')) setNames(['PS5 を起こす', ...firstSteps.slice(1)]);
+        setNow(text.includes('映像') ? 2 : text.includes('接続') ? 1 : 0);
+      }
       if (type === 'playing') {
         setPlaying(true);
         setNarrow(false);
@@ -258,7 +282,7 @@ const Game = ({quality, onLeave, lastCircle}: {
       if (values.retry && retries.current < maxRetries) {
         retries.current += 1;
         setPlaying(false);
-        setStage('つなぎ直しています…');
+        setNow(0);
         // The console takes a moment to let go of the last connection.
         native.stop().then(() => setTimeout(play, 2500));
       } else {
@@ -277,7 +301,7 @@ const Game = ({quality, onLeave, lastCircle}: {
       if (now === 'background') native.stop();
       if (now === 'active' && away.current) {
         setPlaying(false);
-        setStage('つなぎ直しています…');
+        setNow(0);
         play();
       }
       if (now !== 'inactive') away.current = now === 'background';
@@ -310,8 +334,8 @@ const Game = ({quality, onLeave, lastCircle}: {
       {picture}
       {playing ? <LineBadge narrow={narrow} /> : (
         <View style={[StyleSheet.absoluteFill, styles.waiting]}>
-          <ActivityIndicator size="large" color="#fff" />
-          <Text style={styles.message}>{stage}</Text>
+          <Image source={night} style={StyleSheet.absoluteFill} resizeMode="stretch" />
+          <Steps names={names} now={now} />
         </View>
       )}
     </View>
@@ -432,6 +456,18 @@ const styles = StyleSheet.create({
     height: 60, borderRadius: 30, paddingHorizontal: 26, backgroundColor: 'rgba(0,0,0,0.55)',
   },
   badgeText: {color: '#fff', fontSize: 26, marginLeft: 14},
+  steps: {width: 760},
+  stepsTitle: {color: '#f2f4ff', fontSize: 40, fontWeight: '600', marginBottom: 24},
+  step: {flexDirection: 'row', alignItems: 'center', height: 68},
+  stepText: {color: '#f2f4ff', fontSize: 30, marginLeft: 26},
+  later: {color: 'rgba(214,220,245,0.55)'},
+  mark: {width: 44, height: 44, alignItems: 'center', justifyContent: 'center'},
+  ring: {borderRadius: 22, borderWidth: 4, borderColor: 'rgba(255,255,255,0.25)'},
+  done: {backgroundColor: '#5ee2a0', borderColor: '#5ee2a0'},
+  tick: {
+    width: 11, height: 20, marginTop: -5, borderRightWidth: 4, borderBottomWidth: 4, borderColor: '#0c1022',
+    transform: [{rotate: '45deg'}],
+  },
   house: {alignItems: 'center'},
   roof: {
     width: 0, height: 0, borderLeftWidth: 14, borderRightWidth: 14, borderBottomWidth: 12,
