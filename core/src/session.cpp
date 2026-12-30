@@ -44,6 +44,10 @@ constexpr auto kSilence = seconds(5);  // without any packet the console is gone
 // Only if that takes too long is a keyframe asked for: it's large.
 constexpr auto kKeyframePatience = milliseconds(100);
 constexpr auto kKeyframeRetry = milliseconds(300);
+// A whole picture takes a narrow stream a third of a second, all of which the
+// game stands still. Pictures built on older ones mostly bring it back sooner.
+constexpr unsigned kNarrowKbps = 4000;
+constexpr auto kKeyframePatienceNarrow = milliseconds(1200);
 constexpr auto kKeyframeFull = milliseconds(300);  // more, while the line is full
 constexpr size_t kPicturesKept = 16;
 
@@ -608,12 +612,16 @@ private:
         sendMessage(pb::Writer().number(1, CorruptFrames).message(
                         6, pb::Writer().number(1, first).number(2, last)), 2);
         damaged_ = true;
-        if (!frozen_) nextKeyframeRequest_ = Clock::now() + kKeyframePatience;
+        if (!frozen_) nextKeyframeRequest_ = Clock::now() + (narrow() ? kKeyframePatienceNarrow : kKeyframePatience);
         frozen_ = true;
     }
 
+    bool narrow() const {
+        return std::min(settings_.bitrateKbps, stats_.targetKbps ? stats_.targetKbps : settings_.bitrateKbps) < kNarrowKbps;
+    }
+
     void askForKeyframe() {
-        nextKeyframeRequest_ = Clock::now() + kKeyframeRetry;
+        nextKeyframeRequest_ = Clock::now() + (narrow() ? kKeyframePatienceNarrow : kKeyframeRetry);
         sendMessage(pb::Writer().number(1, KeyframeRequest), 2);
     }
 

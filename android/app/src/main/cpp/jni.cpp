@@ -1,3 +1,4 @@
+#include <chrono>
 #include <atomic>
 #include <android/native_window_jni.h>
 #include <jni.h>
@@ -66,7 +67,21 @@ struct Player : SessionListener {
         video->setHeaders(headers);
         tell(0, {});
     }
-    bool onVideoFrame(const VideoFrame& f) override { return video && video->submit(f); }
+    bool onVideoFrame(const VideoFrame& f) override {
+        largest = std::max(largest, f.size);
+        const auto now = std::chrono::steady_clock::now();
+        if (now - told > std::chrono::seconds(5)) {
+            told = now;
+            const auto s = session.statistics();
+            RP_LOG("%llu kbit/s, target %u, lost %llu, unusable %llu, whole pictures %llu, largest %zu bytes, queue %.0f ms",
+                   static_cast<unsigned long long>((s.bytes - last.bytes) * 8 / 5000), s.targetKbps,
+                   static_cast<unsigned long long>(s.lost - last.lost), static_cast<unsigned long long>(s.skipped - last.skipped),
+                   static_cast<unsigned long long>(s.keyframes - last.keyframes), largest, s.queueMs);
+            last = s;
+            largest = 0;
+        }
+        return video && video->submit(f);
+    }
     void onAudioFormat(const AudioFormat& f) override { audio = std::make_unique<AudioOutput>(f); }
     void onAudioPacket(const uint8_t* p, size_t n) override { if (audio) audio->submit(p, n); }
     void onConnected() override { tell(4, {}); }
@@ -83,6 +98,9 @@ struct Player : SessionListener {
     StreamSettings settings;
     std::string decoder;
     std::unique_ptr<VideoOutput> video;
+    std::chrono::steady_clock::time_point told = std::chrono::steady_clock::now();
+    Statistics last;
+    size_t largest = 0;
     std::unique_ptr<AudioOutput> audio;
     Session session;
 };

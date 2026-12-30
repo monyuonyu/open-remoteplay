@@ -22,12 +22,12 @@ struct StreamSettings {
     // For the least data, half the pictures, in small packets. The console adds
     // at least one spare packet to every picture, as large as the others, and
     // counts it all towards the limit; when that's too low it leaves out
-    // pictures. With less than 1700 it does so here, and packets of 300 it
-    // refuses. The size of the pictures makes no difference.
+    // pictures. In a calm scene 1700 was enough, but not with things moving.
+    // Packets of 300 it refuses.
     void limit(unsigned kbps) {
         bitrateKbps = kbps;
         if (kbps > kLeastKbps) return;
-        bitrateKbps = 1700;
+        bitrateKbps = kLeastKbps;
         packetSize = 400;
         width = 1280;
         height = 720;
