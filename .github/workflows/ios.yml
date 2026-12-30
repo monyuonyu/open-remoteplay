@@ -1,9 +1,9 @@
 name: iOS
 on:
   push:
-    paths: ["core/**", "common/**", "ios/**", "third_party/**", ".github/workflows/ios.yml"]
+    paths: ["core/**", "common/**", "ios/**", "third_party/**", "tools/certs/**", "VERSION", ".github/workflows/ios.yml"]
   pull_request:
-    paths: ["core/**", "common/**", "ios/**", "third_party/**", ".github/workflows/ios.yml"]
+    paths: ["core/**", "common/**", "ios/**", "third_party/**", "tools/certs/**", "VERSION", ".github/workflows/ios.yml"]
   workflow_dispatch:
   workflow_call:
 # Only the latest version of a branch is worth a machine.
@@ -23,32 +23,39 @@ jobs:
           cmake -S ios -B build/sim -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphonesimulator \
             -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0
           cmake --build build/sim --config Release --target OpenRemoteplay -- -quiet CODE_SIGNING_ALLOWED=NO
-      # Opens it without a console around: does it stay up, and give up properly?
-      - name: Open it
+      # Calls a console through a PSN of our own; the simulator trusts its root, but isn't given the certificate in between.
+      - name: Call a console from away
         timeout-minutes: 10
         run: |
-          app=org.helloidea.openremoteplay
+          cmake --build build/sim --config Release --target psn_test -- -quiet CODE_SIGNING_ALLOWED=NO
+          ios/tests/certificates.sh "$PWD/certs"
           device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print([d["udid"] for k,v in json.load(sys.stdin)["devices"].items() if "iOS" in k for d in v if "iPhone" in d["name"]][-1])')
-          xcrun simctl boot "$device" && xcrun simctl bootstatus "$device" -b
-          xcrun simctl install "$device" "$(find build/sim -name OpenRemoteplay.app -type d | head -1)"
-          xcrun simctl launch "$device" $app && sleep 6
-          xcrun simctl io "$device" screenshot home.png
-          xcrun simctl terminate "$device" $app
-          xcrun simctl launch "$device" $app -play && sleep 2
-          xcrun simctl io "$device" screenshot playing.png && sleep 10
-          xcrun simctl io "$device" screenshot not-found.png
-          xcrun simctl spawn "$device" launchctl list | grep $app
+          xcrun simctl boot "$device" && xcrun simctl bootstatus "$device" -b >/dev/null
+          xcrun simctl keychain "$device" add-root-cert certs/root.pem
+          python3 ios/tests/fake_psn.py certs xcrun simctl spawn "$device" "$(find "$PWD/build/sim" -name psn_test -type f -perm +111 | head -1)" \
+            {http} {notices} "$PWD/certs/between.pem" "$PWD/tools/certs/comodo-rsa-dv.pem"
+          xcrun simctl shutdown "$device"
+      - name: Photograph every screen
+        if: ${{ !cancelled() }}
+        timeout-minutes: 25
+        run: |
+          python3 ios/tests/words.py
+          ios/tests/photos.sh "$(find build/sim -name OpenRemoteplay.app -type d | head -1)" photos
       - name: Build for devices, unsigned
+        if: ${{ !cancelled() }}
         run: |
           cmake -S ios -B build/device -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0
           cmake --build build/device --config Release --target OpenRemoteplay -- -quiet CODE_SIGNING_ALLOWED=NO
-          mkdir Payload && cp -R "$(find build/device -name OpenRemoteplay.app -type d | head -1)" Payload/
+          built=$(find build/device -name OpenRemoteplay.app -type d | head -1)
+          [ "$(plutil -extract CFBundleShortVersionString raw "$built/Info.plist")" = "$(cat VERSION)" ]
+          ls "$built"/{en,ja}.lproj/Localizable.strings "$built/comodo-rsa-dv.pem"
+          mkdir Payload && cp -R "$built" Payload/
           zip -qry open-remoteplay-unsigned.ipa Payload
       - if: always()
         uses: actions/upload-artifact@v4
         with:
           name: open-remoteplay-ios
           path: |
-            *.png
+            photos/*.png
             *.ipa

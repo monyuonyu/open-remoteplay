@@ -3,11 +3,14 @@
 #include <opus.h>
 
 #include <algorithm>
+#include <atomic>
 #include <memory>
 
 #include "../../common/audio_ring.h"
 #include "../../core/src/text.h"
 #include "rp/discovery.h"
+#include "rp/far_path.h"
+#include "rp/language.h"
 #include "rp/session.h"
 
 using namespace rp;
@@ -141,6 +144,7 @@ struct Listener : SessionListener {
         return true;
     }
 
+    void onConnected() override { handler(RPEventConnected, @""); }
     void onAudioFormat(const AudioFormat& f) override { sound = std::make_unique<Sound>(f); }
     void onAudioPacket(const uint8_t* p, size_t n) override { if (sound) sound->submit(p, n); }
     void onLog(const std::string& s) override { NSLog(@"%@", string(s)); }
@@ -151,7 +155,104 @@ struct Listener : SessionListener {
     }
 };
 
+std::string written(const Place& p) { return p.address + ":" + std::to_string(p.port); }
+std::optional<Place> place(NSString* s) {
+    const std::string whole = s.UTF8String;
+    const auto colon = whole.find(':');
+    Place p;
+    if (colon == std::string::npos || !text::parseWhole(std::string_view(whole).substr(colon + 1), p.port)) return std::nullopt;
+    p.address = whole.substr(0, colon);
+    return p;
+}
+Peer peer(NSData* name, uint16_t number) {
+    Peer p;
+    if (name.length == p.name.size()) [name getBytes:p.name.data() length:p.name.size()];
+    p.id = number;
+    return p;
+}
+
 }  // namespace
+
+@implementation RPStop {
+    std::atomic<bool> _flag;
+}
+- (void)stop { _flag = true; }
+- (BOOL)stopped { return _flag; }
+- (const std::atomic<bool>&)flag { return _flag; }
+@end
+
+@implementation RPPath {
+    std::optional<std::intptr_t> _socket;
+}
+- (instancetype)init {
+    if (!(self = [super init])) return nil;
+    _socket = openPathSocket();
+    return _socket ? self : nil;
+}
+- (void)dealloc { if (_socket) closePathSocket(*_socket); }
+// From then on it's the session's.
+- (std::optional<std::intptr_t>)take { return std::exchange(_socket, std::nullopt); }
+- (NSString*)home { return string(written(placeAtHome(*_socket))); }
+- (NSArray<NSString*>*)outside {
+    NSMutableArray* const out = [NSMutableArray new];
+    for (const auto& p : placesOutside(*_socket)) [out addObject:string(written(p))];
+    return out;
+}
+- (NSString*)find:(NSArray<NSString*>*)places name:(NSData*)name number:(uint16_t)number
+             peer:(NSData*)theirName peerNumber:(uint16_t)theirNumber until:(RPStop*)stop {
+    std::vector<Place> to;
+    for (NSString* s in places)
+        if (const auto p = place(s)) to.push_back(*p);
+    const auto found = findPath(*_socket, peer(name, number), peer(theirName, theirNumber), to, [stop flag]);
+    return found ? string(written(*found)) : nil;
+}
+- (BOOL)settle:(NSString*)path name:(NSData*)name number:(uint16_t)number
+          peer:(NSData*)theirName peerNumber:(uint16_t)theirNumber seconds:(double)seconds until:(RPStop*)stop {
+    const auto to = place(path);
+    return to && settlePath(*_socket, peer(name, number), peer(theirName, theirNumber), *to,
+                            std::chrono::milliseconds(static_cast<int>(seconds * 1000)), [stop flag]);
+}
+@end
+
+namespace {
+
+struct Paths : PathOpener {
+    explicit Paths(id<RPPaths> p) : paths(p) {}
+    static std::optional<std::intptr_t> taken(RPPath* p) { return p ? [p take] : std::nullopt; }
+    std::optional<std::intptr_t> control() override { @autoreleasepool { return taken([paths control]); } }
+    std::optional<std::intptr_t> stream() override { @autoreleasepool { return taken([paths stream]); } }
+    RemoteSecrets secrets() override {
+        RemoteSecrets s;
+        NSData* const all = [paths secrets];
+        if (all.length != 56) return s;
+        NSUInteger at = 0;
+        const auto take = [&](auto& to) {
+            [all getBytes:to.data() range:NSMakeRange(at, to.size())];
+            at += to.size();
+        };
+        take(s.account);
+        take(s.ours);
+        take(s.ours2);
+        take(s.theirs);
+        return s;
+    }
+    void stop() override { [paths stop]; }
+    const id<RPPaths> paths;
+};
+
+}  // namespace
+
+@implementation RPLine
+- (instancetype)initWith:(const Statistics&)s {
+    if ((self = [super init])) {
+        _targetKbps = s.targetKbps;
+        _bytes = static_cast<int64_t>(s.bytes);
+        _enoughKbps = s.enoughKbps;
+        _stuck = s.stuck;
+    }
+    return self;
+}
+@end
 
 @implementation RPConsole
 - (instancetype)initWith:(const Console&)c {
@@ -176,6 +277,7 @@ struct Listener : SessionListener {
 @end
 
 @implementation RPRemote
++ (void)speakJapanese:(BOOL)japanese { setLanguage(japanese ? Language::Japanese : Language::English); }
 + (NSArray<RPConsole*>*)searchAt:(NSString*)address seconds:(double)seconds {
     SearchOptions o;
     if (address.length) o.targets = {address.UTF8String};
@@ -203,7 +305,8 @@ struct Listener : SessionListener {
     Finger _fingers[2];
 }
 - (instancetype)initWithAddress:(NSString*)address registKey:(NSString*)registKey sessionKey:(NSString*)sessionKey
-                           kbps:(NSInteger)kbps layer:(AVSampleBufferDisplayLayer*)layer
+                           kbps:(NSInteger)kbps thrifty:(NSInteger)thrifty enough:(NSInteger)enough
+                          paths:(id<RPPaths>)paths layer:(AVSampleBufferDisplayLayer*)layer
                         handler:(void (^)(RPEvent, NSString*))handler {
     if (!(self = [super init])) return nil;
     Credentials c;
@@ -214,14 +317,22 @@ struct Listener : SessionListener {
     StreamSettings s;
     s.codec = Codec::Hevc;
     s.limit(static_cast<unsigned>(kbps));
+    if (thrifty > 0) {
+        s.thrifty = true;
+        s.bitrateKbps = static_cast<unsigned>(thrifty);
+        s.enoughKbps = static_cast<unsigned>(enough);
+    }
     _listener = std::make_unique<Listener>();
     _listener->layer = layer;
     _listener->handler = [handler copy];
-    _session = std::make_unique<Session>(address.UTF8String, c, s, *_listener);
+    _session = std::make_unique<Session>(address.UTF8String, c, s, *_listener,
+                                         paths ? std::make_shared<Paths>(paths) : nullptr);
     _session->start();
     return self;
 }
 - (void)stop { _session->stop(); }
+- (void)limit:(NSInteger)kbps { _session->limit(static_cast<unsigned>(kbps)); }
+- (RPLine*)line { return [[RPLine alloc] initWith:_session->statistics()]; }
 - (void)setButtons:(uint32_t)buttons l2:(float)l2 r2:(float)r2 leftX:(float)lx leftY:(float)ly rightX:(float)rx rightY:(float)ry {
     const auto stick = [](float v) { return static_cast<int16_t>(std::clamp(v, -1.0f, 1.0f) * 32767); };
     const auto trigger = [](float v) { return static_cast<uint8_t>(std::clamp(v, 0.0f, 1.0f) * 255); };
