@@ -105,7 +105,8 @@ std::optional<Console> parseReply(std::string_view packet, std::string_view addr
 std::vector<std::string> targetsFor(uint32_t address, uint32_t netmask) {
     const auto text = [](uint32_t a) {
         char buffer[INET_ADDRSTRLEN] = {};
-        const in_addr in{htonl(a)};
+        in_addr in{};
+        in.s_addr = htonl(a);  // a union on Windows
         ::inet_ntop(AF_INET, &in, buffer, sizeof buffer);
         return std::string(buffer);
     };
