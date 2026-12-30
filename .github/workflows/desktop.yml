@@ -60,7 +60,7 @@ jobs:
               codesign --force --deep --sign - build/open-remoteplay.app
               cp -R build/open-remoteplay.app out/
             else
-              cp build/open-remoteplay out/
+              strip -o out/open-remoteplay build/open-remoteplay
             fi
             cp ffmpeg/COPYING.LGPLv2.1 out/licenses/FFmpeg.txt
           fi
@@ -99,6 +99,16 @@ jobs:
         with:
           name: screens-${{ runner.os }}
           path: screens
+      # Packed here, since an artifact forgets which files can be run.
+      - shell: bash
+        run: |
+          name=open-remoteplay-$(cat VERSION)
+          mv out "$name" && mkdir out
+          case "$RUNNER_OS" in
+            Windows) 7z a -bso0 "out/$name-windows-x64.zip" "$name" ;;
+            macOS) ditto -c -k --keepParent "$name" "out/$name-macos-arm64.zip" ;;
+            Linux) tar czf "out/$name-linux-x64.tar.gz" "$name" ;;
+          esac
       - uses: actions/upload-artifact@v4
         with:
           name: open-remoteplay-${{ runner.os }}
