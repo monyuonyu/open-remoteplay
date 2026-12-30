@@ -19,11 +19,12 @@ struct StreamSettings {
     unsigned width = 1920, height = 1080, fps = 60;
     unsigned bitrateKbps = 15000;
     unsigned packetSize = 1280;  // of IP: goes through a VPN and mobile networks
-    // For the least data, half the pictures, in small packets. The console adds
-    // at least one spare packet to every picture, as large as the others, and
-    // counts it all towards the limit; when that's too low it leaves out
-    // pictures. In a calm scene 1700 was enough, but not with things moving.
-    // Packets of 300 it refuses.
+    // For the least data, small packets: the console adds at least one spare
+    // packet to every picture, as large as the others. Those of 300 it refuses.
+    // When the limit is too low for a scene it leaves out three pictures in a
+    // row. At 60 a second that's half as long as at 30, happens to a smaller
+    // share of them, and takes about the same data. A lower resolution didn't
+    // help, and a higher one made it worse.
     void limit(unsigned kbps) {
         bitrateKbps = kbps;
         if (kbps > kLeastKbps) return;
@@ -31,7 +32,7 @@ struct StreamSettings {
         packetSize = 400;
         width = 1280;
         height = 720;
-        fps = 30;
+        fps = 60;
     }
     static constexpr unsigned kLeastKbps = 2000;
     bool thrifty = false;  // look for the least that will do, starting from bitrateKbps

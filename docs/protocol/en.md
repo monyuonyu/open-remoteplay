@@ -220,7 +220,21 @@ smaller packets make for smaller spare ones. The limit seems to include those, s
 | 400 bytes, 1.3 Mbps | 401 | – | 170 | – | 2 |
 
 (In kbit/s, in a calm scene, over 8 to 24 seconds; the shorter ones read a little low, for the silence at the
-start.) The console refused packets of 300 bytes. Asking for other sound changed nothing. 1.7 Mbps is only
+start.) The console refused packets of 300 bytes. Asking for other sound changed nothing. 
+
+🔬 **With a low limit, 60 fps was smoother than 30 for about the same data.** Short of room, the console leaves out
+three pictures in a row, which at 60 fps is half as long. Compared on the same scene of a video (720p, packets of
+400 bytes, a limit of 1.7 Mbps, 12 seconds each):
+
+| Asked for | Total | Pictures a second | Left out |
+|---|---|---|---|
+| 720p, 30 fps (three times) | 1,053–1,114 | about 28 | about 5% |
+| **720p, 60 fps (twice)** | 1,061–1,128 | **about 57** | **about 2–4%** |
+| 540p, 30 fps | 1,073 | about 21 | about 20% |
+| 360p, 30 fps | 1,079 | about 22 | about 20% |
+| 1080p, 60 fps | 1,023 | about 47 | about 14% |
+
+1.7 Mbps is only
 enough for a calm scene: in actual play it fell to 21–27 fps and stood still for 0.2 to 0.4 seconds now and then,
 so the apps use 2 Mbps.
 
