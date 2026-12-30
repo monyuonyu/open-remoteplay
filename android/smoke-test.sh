@@ -34,6 +34,10 @@ press() {
 }
 resumed() { adb shell dumpsys activity activities | grep -qE "ResumedActivity.*$1"; }
 expect() { for _ in $(seq 1 "${2:-8}"); do resumed "$1" && return; sleep 1; done; fail "$1 isn't on the screen"; }
+# Captured, a controller's touchpad only tells the view with the focus: without one, swipes go nowhere.
+picture_listens() {
+    adb shell dumpsys activity top | grep -E 'SurfaceView\{[0-9a-f]+ [A-Z.]+ \.F' > /dev/null || fail "the touchpad would be ignored $1"
+}
 home() { adb shell am force-stop $app; adb shell am start -W -n $app/.MainActivity > /dev/null; }
 stage() { home; adb shell am start -W -n $app/.Stage --es scene "$1" > /dev/null; }
 configure() { adb shell "run-as $app sh -c 'mkdir -p shared_prefs && cat > shared_prefs/console.xml'"; }
@@ -92,6 +96,13 @@ try_language() {
     stage way; screen 8-way 2
     stage no-path; await 'PS5'; screen 9-no-path 3
     stage playing; screen 10-playing 2
+    picture_listens "from the start"
+    if [ "$kind" = phone ]; then
+        adb shell input tap 300 300; sleep 1
+        picture_listens "after touching the screen"
+        sleep 5
+        picture_listens "once the panel has gone"
+    fi
     for q in busy playing; do
         stage $q; sleep 3
         adb shell input gamepad keycombination BUTTON_L1 BUTTON_R1 BUTTON_SELECT
@@ -108,6 +119,7 @@ try_language() {
     pad BUTTON_B; sleep 1
     if texts | grep -qE 'Stop playing|遊ぶのを終わる'; then fail "the panel doesn't close"; fi
     resumed Stage || fail "closing the panel left the game"
+    picture_listens "after the panel was used with the controller"
     adb shell input gamepad keycombination BUTTON_L1 BUTTON_R1 BUTTON_START
     expect MainActivity
 }

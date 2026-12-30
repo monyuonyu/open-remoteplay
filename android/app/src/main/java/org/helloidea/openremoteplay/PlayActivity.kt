@@ -63,7 +63,11 @@ open class PlayActivity : Activity(), SurfaceHolder.Callback {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         picture = SurfaceView(this)
         picture.holder.addCallback(this)
+        // Captured, the touchpad only tells the view that has the focus. A touch on the screen takes
+        // it from any view that isn't focusable in touch mode, and then nobody hears of the fingers.
         picture.isFocusable = true
+        picture.isFocusableInTouchMode = true
+        picture.defaultFocusHighlightEnabled = false  // it would lie over the game like a white veil
         picture.setOnCapturedPointerListener { _, e -> onTouchpad(e) }
         controls = TouchControls(this, { showControls(false) }, { showPanel() }) { touched = it; send() }
         // A TV has no use for them, nor has a phone with a controller.
@@ -101,7 +105,14 @@ open class PlayActivity : Activity(), SurfaceHolder.Callback {
             }
             setOnClickListener { showControls(true); showPanel() }
             addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ -> fit(r - l, b - t) }
+            // What had it may be gone, like the steps when the picture comes.
+            viewTreeObserver.addOnGlobalFocusChangeListener { _, now -> if (now == null) picture.post { focusPicture() } }
         })
+        picture.requestFocus()
+    }
+
+    private fun focusPicture() {
+        if (currentFocus == null && !isFinishing) picture.requestFocus()
     }
 
     /** The largest 16:9 there's room for. */
@@ -121,7 +132,10 @@ open class PlayActivity : Activity(), SurfaceHolder.Callback {
             View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
             View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
         else releaseAll()
-        if (focused) picture.requestPointerCapture()
+        if (focused) {
+            focusPicture()
+            picture.requestPointerCapture()
+        }
     }
 
     /**
