@@ -47,7 +47,7 @@ object Psn {
                 // Sony's side can't do with the slashes that this escapes.
                 c.outputStream.use { it.write(body.toString().replace("\\/", "/").toByteArray()) }
             }
-            if (c.responseCode !in 200..299) throw IOException("PSN に断られました（${c.responseCode}）")
+            if (c.responseCode !in 200..299) throw Trouble(R.string.psn_refused, c.responseCode)
             val text = c.inputStream.bufferedReader().use { it.readText() }
             return if (text.isBlank()) JSONObject() else JSONObject(text)
         } finally {
@@ -67,33 +67,20 @@ object Psn {
     /** The WebSocket over which PSN tells what happens. Just what's needed of one. */
     class Notices(context: Context, token: String) {
         private val socket: SSLSocket
-        private val input: BufferedInputStream
+        private lateinit var input: BufferedInputStream
         private val waiting = LinkedBlockingQueue<JSONObject>()
+        private val text = java.io.ByteArrayOutputStream()  // before the thread that uses it begins
         @Volatile private var closed = false
 
         init {
             val host = fetch(PUSH, token).getString("fqdn")
             socket = trusting(context).socketFactory.createSocket() as SSLSocket
-            socket.connect(java.net.InetSocketAddress(host, 443), 15000)
-            socket.soTimeout = 15000
-            // A bare socket doesn't look at the name in the certificate unless it's told to.
-            socket.sslParameters = socket.sslParameters.apply {
-                endpointIdentificationAlgorithm = "HTTPS"
-                serverNames = listOf(javax.net.ssl.SNIHostName(host))
+            // Nobody else could close it if this doesn't work out.
+            try { greet(host, token) } catch (e: Exception) { close(); throw e }
+            thread(name = "psn-notices") {
+                runCatching { while (!closed) read() }
+                close()
             }
-            socket.startHandshake()
-            if (!HttpsURLConnection.getDefaultHostnameVerifier().verify(host, socket.session)) throw IOException("PSN の証明書の名前が違います")
-            input = BufferedInputStream(socket.inputStream)
-            send(listOf("GET /np/pushNotification HTTP/1.1", "Host: $host", "Accept: */*", "Upgrade: websocket", "Connection: Upgrade",
-                "Sec-WebSocket-Version: 13", "Sec-WebSocket-Key: ${base64(randomBytes(16))}", "Sec-WebSocket-Protocol: np-pushpacket",
-                "Authorization: Bearer $token", "User-Agent: WebSocket++/0.8.2", "X-PSN-APP-TYPE: REMOTE_PLAY",
-                "X-PSN-APP-VER: RemotePlay/1.0", "X-PSN-KEEP-ALIVE-STATUS-TYPE: 3", "X-PSN-OS-VER: Windows/10.0",
-                "X-PSN-PROTOCOL-VERSION: 2.1", "X-PSN-RECONNECTION: false", "", "").joinToString("\r\n").toByteArray())
-            val head = StringBuilder()
-            while (!head.endsWith("\r\n\r\n")) head.append(byte().toChar())
-            if (" 101 " !in head.lineSequence().first()) throw IOException("PSN の知らせの窓口に断られました")
-            socket.soTimeout = 0
-            thread(name = "psn-notices") { runCatching { while (!closed) read() }; closed = true }
             thread(name = "psn-pings") {
                 runCatching {
                     while (!closed) {
@@ -104,11 +91,33 @@ object Psn {
             }
         }
 
-        private fun byte() = input.read().also { if (it < 0) throw IOException("PSN の知らせの窓口が閉じました") }
+        private fun greet(host: String, token: String) {
+            socket.connect(java.net.InetSocketAddress(host, 443), 15000)
+            socket.soTimeout = 15000
+            // A bare socket doesn't look at the name in the certificate unless it's told to.
+            socket.sslParameters = socket.sslParameters.apply {
+                endpointIdentificationAlgorithm = "HTTPS"
+                serverNames = listOf(javax.net.ssl.SNIHostName(host))
+            }
+            socket.startHandshake()
+            if (!HttpsURLConnection.getDefaultHostnameVerifier().verify(host, socket.session)) throw IOException("the certificate is for another name")
+            input = BufferedInputStream(socket.inputStream)
+            send(listOf("GET /np/pushNotification HTTP/1.1", "Host: $host", "Accept: */*", "Upgrade: websocket", "Connection: Upgrade",
+                "Sec-WebSocket-Version: 13", "Sec-WebSocket-Key: ${base64(randomBytes(16))}", "Sec-WebSocket-Protocol: np-pushpacket",
+                "Authorization: Bearer $token", "User-Agent: WebSocket++/0.8.2", "X-PSN-APP-TYPE: REMOTE_PLAY",
+                "X-PSN-APP-VER: RemotePlay/1.0", "X-PSN-KEEP-ALIVE-STATUS-TYPE: 3", "X-PSN-OS-VER: Windows/10.0",
+                "X-PSN-PROTOCOL-VERSION: 2.1", "X-PSN-RECONNECTION: false", "", "").joinToString("\r\n").toByteArray())
+            val head = StringBuilder()
+            while (!head.endsWith("\r\n\r\n")) head.append(byte().toChar())
+            if (" 101 " !in head.lineSequence().first()) throw Trouble(R.string.psn_notices_closed)
+            socket.soTimeout = 0
+        }
+
+        private fun byte() = input.read().also { if (it < 0) throw Trouble(R.string.psn_notices_closed) }
         private fun bytes(n: Int): ByteArray {
             val b = ByteArray(n)
             var at = 0
-            while (at < n) at += input.read(b, at, n - at).also { if (it < 0) throw IOException("PSN の知らせの窓口が閉じました") }
+            while (at < n) at += input.read(b, at, n - at).also { if (it < 0) throw Trouble(R.string.psn_notices_closed) }
             return b
         }
         private fun send(b: ByteArray) = synchronized(socket) { socket.outputStream.run { write(b); flush() } }
@@ -118,12 +127,11 @@ object Psn {
                 ByteArray(body.size) { (body[it].toInt() xor mask[it % 4].toInt()).toByte() })
         }
 
-        private val text = java.io.ByteArrayOutputStream()
         private fun read() {
             val first = byte()
             var size = (byte() and 127).toLong()
             if (size >= 126) size = bytes(if (size == 126L) 2 else 8).fold(0L) { n, b -> n shl 8 or (b.toLong() and 255) }
-            if (size !in 0..(1 shl 22)) throw IOException("PSN の知らせが長すぎます")
+            if (size !in 0..(1 shl 22)) throw IOException("too long a notice")
             val body = bytes(size.toInt())
             when (first and 15) {
                 0, 1, 2 -> {
@@ -133,14 +141,14 @@ object Psn {
                     text.reset()
                     runCatching { JSONObject(whole) }.onSuccess(waiting::put)
                 }
-                8 -> throw IOException("PSN の知らせの窓口が閉じました")
+                8 -> throw Trouble(R.string.psn_notices_closed)
                 9 -> frame(10, body.copyOf(minOf(body.size, 125)))
             }
         }
 
         /** The next one, or null when the time is up. */
         fun next(ms: Long): JSONObject? {
-            if (closed && waiting.isEmpty()) throw IOException("PSN の知らせの窓口が閉じました")
+            if (closed && waiting.isEmpty()) throw Trouble(R.string.psn_notices_closed)
             return waiting.poll(ms, TimeUnit.MILLISECONDS)
         }
 
@@ -188,14 +196,14 @@ object Psn {
         private val used = HashSet<String>()
         private var sent = 0
         @Volatile private var stopped = false
-        /** What went wrong, in words for the person playing. */
-        @Volatile var trouble: String? = null
+        /** What went wrong on the way, of which the session only knows that it did. */
+        @Volatile var trouble: Exception? = null
             private set
 
         private fun <T> telling(job: () -> T): T = try {
             job()
         } catch (e: Exception) {
-            trouble = e.message
+            trouble = e
             throw e
         }
 
@@ -214,6 +222,7 @@ object Psn {
             fetch("$WEB/cloudAssistedNavigation/v2/users/me/commands", token, JSONObject().put("commandDetail", JSONObject()
                 .put("commandType", "remotePlay").put("duid", console).put("messageDestination", "SQS")
                 .put("parameters", JSONObject().put("initialParams", first)).put("platform", "PS5")))
+            if (stopped) throw IOException("stopped")
             var joined = false
             var offer: Offer? = null
             wait(40) {
@@ -226,8 +235,8 @@ object Psn {
                 if (offer == null) offer = newOffer()
                 joined && theirs != null && offer != null
             }
-            if (!joined) throw IOException("PS5 が呼び出しに答えません。ほかの機器で遊んでいないか確かめてください")
-            return open(offer ?: throw IOException("PS5 の番地が分かりません"))
+            if (!joined) throw Trouble(R.string.psn_no_answer)
+            return open(offer ?: throw Trouble(R.string.psn_no_address))
         }
 
         override fun secrets(): ByteArray {
@@ -238,7 +247,7 @@ object Psn {
         override fun stream(): Long = telling {
             var offer = newOffer()
             if (offer == null) wait(20) { offer = newOffer(); offer != null }
-            open(offer ?: throw IOException("PS5 が映像の道を開けてくれません"))
+            open(offer ?: throw Trouble(R.string.psn_no_stream))
         }
 
         override fun stop() {
@@ -248,6 +257,7 @@ object Psn {
         /** Leaving without a word, the console would turn away everybody for some minutes. */
         fun close() {
             stopped = true
+            // Always both, whatever the first one comes to: only leaving frees the console.
             if (room.isNotEmpty()) {
                 runCatching { send("TERMINATE", ++sent, JSONObject()) }
                 runCatching { fetch("$WEB/sessionManager/v1/remotePlaySessions/$room/members/me", token, method = "DELETE", room = room) }
@@ -268,10 +278,13 @@ object Psn {
 
         private fun keep(n: JSONObject) {
             if (!n.optString("dataType").endsWith("rps:sessionMessage:created")) return
-            val payload = n.getJSONObject("body").getJSONObject("data").getJSONObject("sessionMessage").getString("payload")
-            // When there's nothing to say for this field, not even a value is given.
-            val body = JSONObject(payload.substringAfter("body=").replace(Regex("\"localPeerAddr\":(?=[,}])"), "\"localPeerAddr\":{}"))
-            messages += Message(body.getString("action"), body.getInt("reqId"), body.optJSONObject("connRequest") ?: JSONObject())
+            // One that can't be read is left alone: the console repeats what matters.
+            runCatching {
+                val payload = n.getJSONObject("body").getJSONObject("data").getJSONObject("sessionMessage").getString("payload")
+                // When there's nothing to say for this field, not even a value is given.
+                val body = JSONObject(payload.substringAfter("body=").replace(Regex("\"localPeerAddr\":(?=[,}])"), "\"localPeerAddr\":{}"))
+                messages += Message(body.getString("action"), body.getInt("reqId"), body.optJSONObject("connRequest") ?: JSONObject())
+            }
         }
 
         private fun take(action: String) = messages.firstOrNull { it.action == action }?.also(messages::remove)
@@ -331,17 +344,17 @@ object Psn {
                 Log.i("RemotePlay", "path ${used.size}: ${if (path.isEmpty()) "nobody answered" else "open"} after " +
                     "${(System.nanoTime() - began) / 1_000_000} ms, console offered " +
                     offer.places.joinToString(" ") { it.getString("type") })
-                if (path.isEmpty() || stopped) throw IOException("この回線からは PS5 に直接つながりません")
+                if (path.isEmpty() || stopped) throw Trouble(R.string.psn_no_path)
                 val known = offer.places.firstOrNull { "${it.getString("addr")}:${it.getInt("port")}" == path }
                 // It has to hear which of our addresses it will be talking to.
                 val near = known?.getString("type") == "LOCAL" || path.startsWith("192.168.") || path.startsWith("10.")
                 val ours = if (near || outside.isEmpty()) home else outside[0]
                 send("ACCEPT", ++sent, request(offer, 0, listOf((known?.let { JSONObject(it.toString()) } ?: place("STATIC", path))
                     .put("mappedAddr", ours.substringBefore(':')).put("mappedPort", ours.substringAfter(':').toInt())), ""))
-                if (!Native.settle(socket, name, number, offer.name, offer.id, path, 700)) throw IOException("PS5 への道が閉じました")
+                if (!Native.settle(socket, name, number, offer.name, offer.id, path, 700)) throw Trouble(R.string.psn_path_closed)
                 var accepted: Message? = take("ACCEPT")
                 if (accepted == null) wait(10) { accepted = take("ACCEPT"); accepted != null }
-                send("RESULT", (accepted ?: throw IOException("PS5 が道を認めません")).number, JSONObject())
+                send("RESULT", (accepted ?: throw Trouble(R.string.psn_not_accepted)).number, JSONObject())
                 return socket
             } catch (e: Exception) {
                 Native.closeSocket(socket)
