@@ -329,13 +329,15 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
         }
     }
 
-    /** Less goes on without a break. For more the console has to be asked anew, which takes a moment. */
+    /** Less mostly goes on without a break. For more the console has to be asked anew, which takes a moment. */
     private fun change(q: Quality) {
         val old = saved.getInt("kbps", 15000)
         if (q.kbps == old) return
         saved.edit().putInt("kbps", q.kbps).apply()
         panel.mark(q.kbps)
-        if (q.kbps < old) {
+        // The least needs fewer pictures and smaller packets as well, which only a new start brings.
+        // As they are they'd never fit, and hardly any would arrive.
+        if (q.kbps < old && q !== qualities[0]) {
             synchronized(lock) { if (player != 0L) Native.limit(player, bitRate()) }
         } else {
             // The last picture stays where it is meanwhile.
