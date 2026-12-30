@@ -221,7 +221,7 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
     private fun thrifty(): Int {
         if (saved.getInt("kbps", 15000) != qualities[0].kbps) return 0
         val enough = saved.getInt("enough", 0)
-        return if (enough == 0) 3000 else (enough * 5 / 4).coerceIn(1200, 6000)
+        return if (enough == 0) 2500 else (enough * 6 / 5).coerceIn(1200, 3500)
     }
 
     /** What was enough goes on to the next time. Now and then a scene wants more than the console gives by itself. */

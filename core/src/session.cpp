@@ -45,10 +45,11 @@ constexpr auto kSilence = seconds(5);  // without any packet the console is gone
 // Only if that takes too long is a keyframe asked for: it's large.
 constexpr auto kKeyframePatience = milliseconds(100);
 constexpr auto kKeyframeRetry = milliseconds(300);
-// A whole picture takes a narrow stream a third of a second, all of which the
-// game stands still. Pictures built on older ones mostly bring it back sooner.
+// A whole picture takes a narrow stream longer, and asking again while it's on
+// its way would only bring another. But waiting costs more than it does: once
+// pictures built on older ones haven't come right away, they mostly don't.
 constexpr unsigned kNarrowKbps = 4000;
-constexpr auto kKeyframePatienceNarrow = milliseconds(1200);
+constexpr auto kKeyframePatienceNarrow = milliseconds(170), kKeyframeRetryNarrow = milliseconds(500);
 constexpr auto kKeyframeFull = milliseconds(300);  // more, while the line is full
 constexpr size_t kPicturesKept = 16;
 
@@ -578,7 +579,6 @@ private:
         const auto took = static_cast<uint64_t>(
             std::chrono::duration_cast<std::chrono::microseconds>(now - f.firstPacket).count());
         stats_.assemblyMicros += took;
-        if (settings_.thrifty && !key) arrivals_.push_back(double(took) / 1000);
         stats_.assemblyMicrosMax = std::max(stats_.assemblyMicrosMax, took);
         if (key) {
             shown_.clear();
@@ -623,7 +623,7 @@ private:
     }
 
     void askForKeyframe() {
-        nextKeyframeRequest_ = Clock::now() + (narrow() ? kKeyframePatienceNarrow : kKeyframeRetry);
+        nextKeyframeRequest_ = Clock::now() + (narrow() ? kKeyframeRetryNarrow : kKeyframeRetry);
         sendMessage(pb::Writer().number(1, KeyframeRequest), 2);
     }
 
@@ -674,10 +674,10 @@ private:
             const auto came = takion_.packets(), lost = takion_.packetsLost();
             if (settings_.thrifty && now >= nextThrift_) {
                 nextThrift_ = now + seconds(1);
-                const auto missing = stats_.lost + stats_.skipped;
-                thrift_.update(std::move(arrivals_), static_cast<unsigned>(missing - missingBefore_), stats_.targetKbps);
-                arrivals_.clear();
-                missingBefore_ = missing;
+                thrift_.update(static_cast<unsigned>(stats_.frames - cameBefore_),
+                               static_cast<unsigned>(stats_.lost - lostBefore_), stats_.targetKbps);
+                cameBefore_ = stats_.frames;
+                lostBefore_ = stats_.lost;
                 stats_.enoughKbps = thrift_.enough();
                 stats_.stuck = thrift_.stuck();
             }
@@ -792,9 +792,8 @@ private:
     std::optional<uint16_t> nextAudio_;
     PadSender pad_;
     LineWatch line_;
-    Thrift thrift_{settings_.fps};
-    std::vector<double> arrivals_;  // of the pictures in this second, in ms
-    uint64_t missingBefore_ = 0;
+    Thrift thrift_;
+    uint64_t cameBefore_ = 0, lostBefore_ = 0;
     Clock::time_point nextThrift_{};
     uint64_t reported_ = 0, reportedLost_ = 0;
     Clock::time_point nextHeartbeat_{}, nextReport_{}, lastHeard_{};
