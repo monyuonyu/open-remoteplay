@@ -6,12 +6,19 @@ permissions:
   contents: read
 jobs:
   core:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, options: -DRP_SANITIZE=ON}
+          - {os: macos-15, options: -DRP_SANITIZE=ON}
+          - {os: windows-2025, options: ""}
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
-      - run: sudo apt-get update && sudo apt-get install -y ninja-build
-      - run: cmake -S core -B build -G Ninja -DRP_SANITIZE=ON -DCMAKE_BUILD_TYPE=RelWithDebInfo
-      - run: cmake --build build
-      - run: ctest --test-dir build --output-on-failure
+      - run: cmake -S core -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo ${{ matrix.options }}
+      - run: cmake --build build --config RelWithDebInfo --parallel
+      - run: ctest --test-dir build -C RelWithDebInfo --output-on-failure
+        timeout-minutes: 5

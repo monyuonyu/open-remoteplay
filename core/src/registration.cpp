@@ -31,11 +31,11 @@ bool isListening(const sockaddr_in& to, Clock::time_point deadline) {
     const Socket socket(SOCK_DGRAM);
     if (!socket.connect(to, deadline)) return false;
     while (Clock::now() < deadline) {
-        ::send(socket.fd(), "SRC3", 5, 0);
+        net::send(socket.handle(), "SRC3", 5);
         if (!socket.waitFor(POLLIN, std::min(deadline, Clock::now() + std::chrono::milliseconds(500))))
             continue;
         char reply[256];
-        const auto n = ::recv(socket.fd(), reply, sizeof reply, 0);
+        const auto n = net::receive(socket.handle(), reply, sizeof reply);
         if (n >= 4 && std::memcmp(reply, "RES3", 4) == 0) return true;
         if (n < 0) std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
@@ -153,10 +153,9 @@ RegisterResult registerWith(const std::string& address, const AccountId& account
     if (bodySize == 0 || bodySize > kMaxReply) return fail(RegisterError::BadReply);
     while (body.size() < bodySize) {
         char buffer[2048];
-        const auto n = ::recv(socket.fd(), buffer, sizeof buffer, 0);
-        if (n > 0) body.append(buffer, static_cast<size_t>(n));
-        else if (n == 0 || (errno != EAGAIN && errno != EINTR) || !socket.waitFor(POLLIN, deadline))
-            return fail(RegisterError::ConnectionLost);
+        const auto n = socket.read(buffer, sizeof buffer, deadline);
+        if (n == 0) return fail(RegisterError::ConnectionLost);
+        body.append(buffer, n);
     }
     const auto plain = request.cipher.decrypt(
         0, reinterpret_cast<const uint8_t*>(body.data()), bodySize);

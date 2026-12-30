@@ -5,7 +5,15 @@
 #include <mbedtls/gcm.h>
 #include <mbedtls/md.h>
 #include <mbedtls/sha256.h>
+#if defined(_WIN32)
+#include <windows.h>
+// after windows.h
+#include <bcrypt.h>
+#elif defined(__linux__)
 #include <sys/random.h>
+#else
+#include <stdlib.h>
+#endif
 
 #include <cerrno>
 #include <stdexcept>
@@ -21,6 +29,10 @@ void check(int result) {
 }  // namespace
 
 void random(uint8_t* out, size_t size) {
+#if defined(_WIN32)
+    if (::BCryptGenRandom(nullptr, out, static_cast<ULONG>(size), BCRYPT_USE_SYSTEM_PREFERRED_RNG) != 0)
+        throw std::runtime_error("no random numbers");
+#elif defined(__linux__)
     while (size > 0) {
         const auto n = ::getrandom(out, size, 0);
         if (n < 0 && errno == EINTR) continue;
@@ -28,6 +40,9 @@ void random(uint8_t* out, size_t size) {
         out += n;
         size -= static_cast<size_t>(n);
     }
+#else
+    ::arc4random_buf(out, size);
+#endif
 }
 
 Secret sha256(const uint8_t* data, size_t size) {

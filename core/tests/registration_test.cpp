@@ -1,12 +1,10 @@
-#include <arpa/inet.h>
-#include <sys/socket.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <random>
 #include <string>
 #include <thread>
 
+#include "../src/net.h"
 #include "../src/text.h"
 #include "check.h"
 #include "rp/registration.h"
@@ -42,7 +40,8 @@ enum class Act { Accept, Refuse, HangUp, Garbage };
 
 // Plays the console's part with the pin 01234567, on one port for UDP and TCP.
 static RegisterResult against(Act act, const char* pin) {
-    const int tcp = ::socket(AF_INET, SOCK_STREAM, 0), udp = ::socket(AF_INET, SOCK_DGRAM, 0);
+    net::prepare();
+    const net::Handle tcp = ::socket(AF_INET, SOCK_STREAM, 0), udp = ::socket(AF_INET, SOCK_DGRAM, 0);
     sockaddr_in a{};
     a.sin_family = AF_INET;
     a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
@@ -58,7 +57,7 @@ static RegisterResult against(Act act, const char* pin) {
         ::recvfrom(udp, b, sizeof b, 0, reinterpret_cast<sockaddr*>(&from), &n);
         CHECK(std::string(b, 4) == "SRC3");
         ::sendto(udp, "RES3", 5, 0, reinterpret_cast<sockaddr*>(&from), n);
-        const int c = ::accept(tcp, nullptr, nullptr);
+        const net::Handle c = ::accept(tcp, nullptr, nullptr);
         std::string in;
         size_t at = std::string::npos, want = 0;
         while (at == std::string::npos || in.size() < at + want) {
@@ -91,15 +90,15 @@ static RegisterResult against(Act act, const char* pin) {
                   std::string(s.begin(), s.end());
         }
         for (size_t i = 0; i < out.size(); i += 50) {  // in pieces, as networks do
-            ::send(c, out.data() + i, std::min<size_t>(50, out.size() - i), MSG_NOSIGNAL);
+            net::send(c, out.data() + i, std::min<size_t>(50, out.size() - i));
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
         }
-        ::close(c);
+        net::closeHandle(c);
     });
     auto r = registerWith("127.0.0.1", kAccount, pin, ntohs(a.sin_port), std::chrono::seconds(2));
     console.join();
-    ::close(tcp);
-    ::close(udp);
+    net::closeHandle(tcp);
+    net::closeHandle(udp);
     return r;
 }
 

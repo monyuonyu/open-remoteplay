@@ -1,12 +1,9 @@
-#include <arpa/inet.h>
-#include <poll.h>
-#include <sys/socket.h>
-#include <unistd.h>
 
 #include <atomic>
 #include <random>
 #include <thread>
 
+#include "../src/net.h"
 #include "check.h"
 #include "rp/discovery.h"
 
@@ -54,7 +51,8 @@ int main() {
     }
 
     // A fake console on this machine
-    const int fd = ::socket(AF_INET, SOCK_DGRAM, 0);
+    net::prepare();
+    const net::Handle fd = ::socket(AF_INET, SOCK_DGRAM, 0);
     sockaddr_in a{};
     a.sin_family = AF_INET;
     a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
@@ -65,8 +63,8 @@ int main() {
     std::thread fake([&] {
         int asked = 0;
         while (!stop) {
-            pollfd p{fd, POLLIN, 0};
-            if (::poll(&p, 1, 20) <= 0) continue;
+            net::Poll p{fd, POLLIN, 0};
+            if (net::poll(&p, 1, 20) <= 0) continue;
             char b[2048];
             sockaddr_in from{};
             socklen_t n = sizeof from;
@@ -75,7 +73,7 @@ int main() {
             if (message.rfind("WAKEUP", 0) == 0) woken = true;
             // The first two searches get no reply, as if they were lost.
             if (message.rfind("SRCH", 0) == 0 && ++asked > 2)
-                ::sendto(fd, kReply.data(), kReply.size(), 0, reinterpret_cast<sockaddr*>(&from), n);
+                ::sendto(fd, kReply.data(), static_cast<net::Size>(kReply.size()), 0, reinterpret_cast<sockaddr*>(&from), n);
         }
     });
     SearchOptions o;
@@ -89,6 +87,6 @@ int main() {
     CHECK(woken);
     stop = true;
     fake.join();
-    ::close(fd);
+    net::closeHandle(fd);
     return finish();
 }

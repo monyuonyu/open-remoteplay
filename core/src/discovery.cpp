@@ -1,50 +1,30 @@
 #include "rp/discovery.h"
 
-#include <arpa/inet.h>
-#include <ifaddrs.h>
-#include <netinet/in.h>
-#include <poll.h>
-#include <sys/socket.h>
-#include <unistd.h>
-
 #include <algorithm>
-#include <cerrno>
 #include <memory>
 
+#include "net.h"
+#ifdef _WIN32
+#include <iphlpapi.h>
+#else
+#include <ifaddrs.h>
+#endif
 #include "text.h"
 
 namespace rp {
 namespace {
 
-class UdpSocket {
-public:
-    UdpSocket() : fd_(::socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0)) {
-        const int on = 1;
-        if (fd_ >= 0) ::setsockopt(fd_, SOL_SOCKET, SO_BROADCAST, &on, sizeof on);
-    }
-    ~UdpSocket() { if (fd_ >= 0) ::close(fd_); }
-    UdpSocket(const UdpSocket&) = delete;
-    UdpSocket& operator=(const UdpSocket&) = delete;
-
-    int fd() const { return fd_; }
-
-    bool send(const std::string& data, const std::string& address, uint16_t port) const {
-        sockaddr_in to{};
-        to.sin_family = AF_INET;
-        to.sin_port = htons(port);
-        if (fd_ < 0 || ::inet_pton(AF_INET, address.c_str(), &to.sin_addr) != 1) {
-            errno = EINVAL;
-            return false;
-        }
-        // Never wait: packets to addresses nobody has pile up in the socket
-        // until the system gives up on them, seconds later.
-        return ::sendto(fd_, data.data(), data.size(), MSG_DONTWAIT, reinterpret_cast<sockaddr*>(&to),
-                        sizeof to) == static_cast<ssize_t>(data.size());
-    }
-
-private:
-    int fd_;
-};
+enum class Sent { Yes, No, NotNow };
+Sent sendTo(net::Handle h, const std::string& data, const std::string& address, uint16_t port) {
+    const auto to = net::parseAddress(address, port);
+    if (!to) return Sent::No;
+    // Never wait: packets to addresses nobody has pile up in the socket until
+    // the system gives up on them, seconds later.
+    if (::sendto(h, data.data(), static_cast<net::Size>(data.size()), 0,
+                 reinterpret_cast<const sockaddr*>(&*to), sizeof *to) >= 0)
+        return Sent::Yes;
+    return net::outOfRoom(net::lastError()) ? Sent::NotNow : Sent::No;
+}
 
 const char* protocolVersion(Model model) {
     return model == Model::PS5 ? "00030010" : "00020020";
@@ -141,27 +121,40 @@ std::vector<std::string> targetsFor(uint32_t address, uint32_t netmask) {
 std::vector<std::string> localTargets() {
     // Connecting a UDP socket sends nothing; it only picks the way out. The
     // address is one reserved for documentation (RFC 5737).
-    const UdpSocket probe;
-    sockaddr_in outside{};
-    outside.sin_family = AF_INET;
-    outside.sin_port = htons(9);
-    outside.sin_addr.s_addr = htonl(0xc0000201);
+    const net::Socket probe(SOCK_DGRAM);
+    const auto outside = *net::parseAddress("192.0.2.1", 9);
     sockaddr_in self{};
     socklen_t size = sizeof self;
-    if (::connect(probe.fd(), reinterpret_cast<sockaddr*>(&outside), sizeof outside) != 0 ||
-        ::getsockname(probe.fd(), reinterpret_cast<sockaddr*>(&self), &size) != 0)
+    if (::connect(probe.handle(), reinterpret_cast<const sockaddr*>(&outside), sizeof outside) != 0 ||
+        ::getsockname(probe.handle(), reinterpret_cast<sockaddr*>(&self), &size) != 0)
         return {};
-
-    ifaddrs* list = nullptr;
-    if (::getifaddrs(&list) != 0) return {};
-    const std::unique_ptr<ifaddrs, decltype(&::freeifaddrs)> owner(list, ::freeifaddrs);
     const auto host = [](const sockaddr* a) {
         return ntohl(reinterpret_cast<const sockaddr_in*>(a)->sin_addr.s_addr);
     };
+    const uint32_t mine = ntohl(self.sin_addr.s_addr);
+#ifdef _WIN32
+    ULONG bytes = 32768;
+    std::vector<uint64_t> buffer;
+    const auto list = [&] { return reinterpret_cast<IP_ADAPTER_ADDRESSES*>(buffer.data()); };
+    ULONG result;
+    do {
+        buffer.resize(bytes / sizeof(uint64_t) + 1);
+        result = ::GetAdaptersAddresses(AF_INET, GAA_FLAG_SKIP_DNS_SERVER, nullptr, list(), &bytes);
+    } while (result == ERROR_BUFFER_OVERFLOW);
+    if (result != NO_ERROR) return {};
+    for (auto* a = list(); a; a = a->Next)
+        for (auto* u = a->FirstUnicastAddress; u; u = u->Next)
+            if (host(u->Address.lpSockaddr) == mine && u->OnLinkPrefixLength > 0)
+                return targetsFor(mine, 0xffffffffu << (32 - u->OnLinkPrefixLength));
+#else
+    ifaddrs* list = nullptr;
+    if (::getifaddrs(&list) != 0) return {};
+    const std::unique_ptr<ifaddrs, decltype(&::freeifaddrs)> owner(list, ::freeifaddrs);
     for (const ifaddrs* i = list; i; i = i->ifa_next)
         if (i->ifa_addr && i->ifa_netmask && i->ifa_addr->sa_family == AF_INET &&
-            host(i->ifa_addr) == ntohl(self.sin_addr.s_addr))
-            return targetsFor(host(i->ifa_addr), host(i->ifa_netmask));
+            host(i->ifa_addr) == mine)
+            return targetsFor(mine, host(i->ifa_netmask));
+#endif
     return {};
 }
 
@@ -174,15 +167,17 @@ std::vector<Console> search(const SearchOptions& options) {
     // One socket per model, so one's unsent packets don't hold back the other's.
     struct Search {
         Model model;
-        UdpSocket socket;
+        net::Handle socket;
         size_t next = 0;  // the target to ask next
         Clock::time_point roundStart{};
     };
-    Search searches[] = {{Model::PS5, {}}, {Model::PS4, {}}};
+    const net::Socket sockets[2] = {net::Socket(SOCK_DGRAM), net::Socket(SOCK_DGRAM)};
+    for (const auto& s : sockets) net::setOption(s.handle(), SO_BROADCAST, 1);
+    Search searches[] = {{Model::PS5, sockets[0].handle()}, {Model::PS4, sockets[1].handle()}};
 
     const auto deadline = Clock::now() + options.timeout;
     while (Clock::now() < deadline) {
-        pollfd polls[2];
+        net::Poll polls[2];
         for (size_t i = 0; i < 2; ++i) {
             auto& s = searches[i];
             const auto now = Clock::now();
@@ -192,21 +187,20 @@ std::vector<Console> search(const SearchOptions& options) {
             const auto message = buildSearch(s.model);
             const auto port = options.portOverride ? options.portOverride : discoveryPort(s.model);
             while (s.next < targets.size()) {
-                if (!s.socket.send(message, targets[s.next], port) &&
-                    (errno == EAGAIN || errno == EWOULDBLOCK || errno == ENOBUFS))
+                if (sendTo(s.socket, message, targets[s.next], port) == Sent::NotNow)
                     break;  // full: go on from here next time
                 ++s.next;
             }
-            polls[i] = {s.socket.fd(), POLLIN, 0};
+            polls[i] = {s.socket, POLLIN, 0};
         }
-        if (::poll(polls, 2, 20) <= 0) continue;
+        if (net::poll(polls, 2, 20) <= 0) continue;
 
         for (const auto& p : polls) {
             if (!(p.revents & POLLIN)) continue;
             char buffer[2048];
             sockaddr_in from{};
             socklen_t fromSize = sizeof from;
-            const auto n = ::recvfrom(p.fd, buffer, sizeof buffer, MSG_DONTWAIT,
+            const auto n = ::recvfrom(p.fd, buffer, sizeof buffer, 0,
                                       reinterpret_cast<sockaddr*>(&from), &fromSize);
             if (n <= 0) continue;
             char address[INET_ADDRSTRLEN] = {};
@@ -225,8 +219,9 @@ std::vector<Console> search(const SearchOptions& options) {
 bool wake(Model model, const std::string& address, std::string_view registKey,
           uint16_t portOverride) {
     const auto packet = buildWakeup(model, registKey);
-    return packet &&
-           UdpSocket().send(*packet, address, portOverride ? portOverride : discoveryPort(model));
+    const net::Socket socket(SOCK_DGRAM);
+    return packet && sendTo(socket.handle(), *packet, address,
+                            portOverride ? portOverride : discoveryPort(model)) == Sent::Yes;
 }
 
 }  // namespace rp

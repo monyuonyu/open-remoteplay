@@ -1,7 +1,8 @@
 #include "rp/session.h"
 
+#ifndef _WIN32
 #include <pthread.h>
-#include <sys/eventfd.h>
+#endif
 
 #include <algorithm>
 #include <cstdio>
@@ -20,6 +21,16 @@ namespace {
 
 using std::chrono::milliseconds;
 using std::chrono::seconds;
+
+void nameThisThread(const char* name) {
+#if defined(__linux__)
+    ::pthread_setname_np(::pthread_self(), name);
+#elif defined(__APPLE__)
+    ::pthread_setname_np(name);
+#else
+    (void)name;
+#endif
+}
 
 constexpr uint16_t kControlPort = 9295;
 constexpr uint16_t kStreamPort = 9296;
@@ -96,12 +107,7 @@ public:
     Loop(std::string address, Credentials credentials, StreamSettings settings,
          SessionListener& listener)
         : address_(std::move(address)), credentials_(std::move(credentials)), settings_(settings),
-          listener_(listener), wake_(::eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK)),
-          stop_(::eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK)), cipher_(Block{}, Block{}) {}
-    ~Loop() {
-        ::close(wake_);
-        ::close(stop_);
-    }
+          listener_(listener), cipher_(Block{}, Block{}) {}
 
     void run() {
         try {
@@ -115,18 +121,18 @@ public:
         listener_.onEnded(ending_, detail_);
     }
 
-    void stop() { signal(stop_); }
+    void stop() { stop_.set(); }
     void setPad(const PadState& pad) {
         {
             const std::lock_guard lock(mutex_);
             // Keep every step: a tap can begin and end between two looks.
             if (pads_.empty() || !(pads_.back() == pad)) pads_.push_back(pad);
         }
-        signal(wake_);
+        wake_.set();
     }
     void ask(std::atomic<bool>& what) {
         what = true;
-        signal(wake_);
+        wake_.set();
     }
     Statistics statistics() const {
         const std::lock_guard lock(mutex_);
@@ -136,15 +142,10 @@ public:
     std::atomic<bool> wantKeyframe{false}, wantSleep{false};
 
 private:
-    static void signal(int fd) {
-        const uint64_t one = 1;
-        [[maybe_unused]] const auto n = ::write(fd, &one, sizeof one);
-    }
     void log(const std::string& s) { listener_.onLog(s); }
     bool end(Ending e, std::string detail = {}) {
         // Being told to stop makes whatever was going on fail.
-        pollfd p{stop_, POLLIN, 0};
-        if (::poll(&p, 1, 0) > 0) e = Ending::Stopped;
+        if (stop_.isSet()) e = Ending::Stopped;
         if (!ended_) {
             ended_ = true;
             ending_ = e;
@@ -162,12 +163,10 @@ private:
         // Between one connection and the next, the console can refuse for a moment.
         const auto connect = [&] {
             for (int i = 0; to && i < 20; ++i) {
-                socket = std::make_unique<net::Socket>(SOCK_STREAM, stop_);
+                socket = std::make_unique<net::Socket>(SOCK_STREAM, &stop_);
                 if (socket->connect(*to, deadline)) return true;
-                const int why = errno;
-                pollfd p{stop_, POLLIN, 0};
-                if (::poll(&p, 1, 100) != 0) break;
-                if (i == 19) log("connect: " + std::string(std::strerror(why)));
+                net::Poll p{stop_.handle(), POLLIN, 0};
+                if (net::poll(&p, 1, 100) != 0) break;
             }
             return false;
         };
@@ -284,13 +283,14 @@ private:
     void receiveControl() {
         uint8_t buffer[4096];
         for (;;) {
-            const auto n = ::recv(control_->fd(), buffer, sizeof buffer, 0);
+            const auto n = net::receive(control_->handle(), buffer, sizeof buffer);
             if (n > 0) {
                 controlIn_.insert(controlIn_.end(), buffer, buffer + n);
                 continue;
             }
-            if (n < 0 && errno == EINTR) continue;
-            if (n == 0 || errno != EAGAIN) end(Ending::ConsoleEnded, "control closed");
+            const int e = net::lastError();
+            if (n < 0 && net::interrupted(e)) continue;
+            if (n == 0 || !net::wouldBlock(e)) end(Ending::ConsoleEnded, "control closed");
             break;
         }
         readControl();
@@ -328,13 +328,12 @@ private:
     }
 
     bool openStream() {
-        udp_ = std::make_unique<net::Socket>(SOCK_DGRAM, stop_);
-        const int size = 1 << 20;  // a keyframe comes in one burst
-        ::setsockopt(udp_->fd(), SOL_SOCKET, SO_RCVBUF, &size, sizeof size);
+        udp_ = std::make_unique<net::Socket>(SOCK_DGRAM, &stop_);
+        net::setOption(udp_->handle(), SO_RCVBUF, 1 << 20);  // a keyframe comes in one burst
         const auto to = net::parseAddress(address_, kStreamPort);
         if (!udp_->connect(*to, Clock::now() + seconds(1))) return end(Ending::Unreachable, "UDP");
 
-        takion_.send = [this](const uint8_t* p, size_t n) { ::send(udp_->fd(), p, n, 0); };
+        takion_.send = [this](const uint8_t* p, size_t n) { net::send(udp_->handle(), p, n); };
         takion_.onMessage = [this](uint8_t type, const uint8_t* p, size_t n) { onMessage(type, p, n); };
         takion_.onVideo = [this](const VideoPacket& p) { assembler_.push(p, Clock::now()); };
         takion_.onAudio = [this](const AudioPacket& p) { onAudio(p); };
@@ -579,15 +578,12 @@ private:
             if (now >= until) return false;
             const auto due = std::min({until, deadline(), now + seconds(1)});
             const auto wait = std::chrono::ceil<milliseconds>(due - now).count();
-            pollfd p[4] = {{stop_, POLLIN, 0}, {wake_, POLLIN, 0},
-                           {control_ ? control_->fd() : -1, POLLIN, 0},
-                           {udp_ ? udp_->fd() : -1, POLLIN, 0}};
-            ::poll(p, 4, static_cast<int>(std::max<int64_t>(wait, 0)));
+            net::Poll p[4] = {{stop_.handle(), POLLIN, 0}, {wake_.handle(), POLLIN, 0},
+                              {control_ ? control_->handle() : net::kNone, POLLIN, 0},
+                              {udp_ ? udp_->handle() : net::kNone, POLLIN, 0}};
+            net::poll(p, 4, static_cast<int>(std::max<int64_t>(wait, 0)));
             if (p[0].revents) return end(Ending::Stopped);
-            if (p[1].revents) {
-                uint64_t count;
-                [[maybe_unused]] const auto n = ::read(wake_, &count, sizeof count);
-            }
+            if (p[1].revents) wake_.clear();
             if (p[3].revents) receiveStream();
             if (p[2].revents) receiveControl();
             timers(Clock::now());
@@ -599,7 +595,7 @@ private:
         // A limit, so that a flood can't keep the controller waiting.
         for (int i = 0; i < 64 && !ended_; ++i) {
             uint8_t packet[2048];
-            const auto n = ::recv(udp_->fd(), packet, sizeof packet, 0);
+            const auto n = net::receive(udp_->handle(), packet, sizeof packet);
             if (n < 0) return;
             const auto now = Clock::now();
             lastHeard_ = now;
@@ -617,7 +613,7 @@ private:
     const Credentials credentials_;
     const StreamSettings settings_;
     SessionListener& listener_;
-    const int wake_, stop_;
+    const net::Signal wake_, stop_;
 
     Cipher cipher_;
     uint64_t sentCount_ = 0, receivedCount_ = 0;
@@ -659,7 +655,7 @@ Session::~Session() { stop(); }
 void Session::start() {
     if (!thread_.joinable()) {
         thread_ = std::thread([this] {
-            ::pthread_setname_np(::pthread_self(), "rp-network");
+            nameThisThread("rp-network");
             loop_->run();
         });
     }
