@@ -19,7 +19,7 @@ namespace {
 
 JavaVM* javaVm = nullptr;
 
-std::string text(JNIEnv* env, jstring s) {
+std::string native(JNIEnv* env, jstring s) {
     const char* const c = env->GetStringUTFChars(s, nullptr);
     std::string out = c ? c : "";
     env->ReleaseStringUTFChars(s, c);
@@ -83,14 +83,14 @@ struct Player : SessionListener {
 
 template <size_t N>
 bool fill(std::array<uint8_t, N>& to, const std::string& hex) {
-    const auto b = rp::text::parseHex(hex);
+    const auto b = text::parseHex(hex);
     if (!b || b->size() != N) return false;
     std::copy(b->begin(), b->end(), to.begin());
     return true;
 }
 template <size_t N>
 std::string hex(const std::array<uint8_t, N>& a) {
-    return rp::text::toHex({reinterpret_cast<const char*>(a.data()), N});
+    return text::toHex({reinterpret_cast<const char*>(a.data()), N});
 }
 
 }  // namespace
@@ -105,7 +105,7 @@ extern "C" JNIEXPORT jint JNI_OnLoad(JavaVM* vm, void*) {
 // Each console as "address\nstate\nid\nname".
 NATIVE(jobjectArray, search)(JNIEnv* env, jobject, jstring address, jint ms) {
     SearchOptions o;
-    if (const auto a = text(env, address); !a.empty()) o.targets = {a};
+    if (const auto a = native(env, address); !a.empty()) o.targets = {a};
     o.timeout = std::chrono::milliseconds(ms);
     const auto found = search(o);
     const auto out = env->NewObjectArray(static_cast<jsize>(found.size()), env->FindClass("java/lang/String"), nullptr);
@@ -118,7 +118,7 @@ NATIVE(jobjectArray, search)(JNIEnv* env, jobject, jstring address, jint ms) {
 }
 
 NATIVE(void, wake)(JNIEnv* env, jobject, jstring address, jstring key) {
-    wake(Model::PS5, text(env, address), text(env, key));
+    wake(Model::PS5, native(env, address), native(env, key));
 }
 
 // "ok\nregist key\nsession key\nmac", or what went wrong.
@@ -126,7 +126,7 @@ NATIVE(jstring, register)(JNIEnv* env, jobject, jstring address, jbyteArray acco
     AccountId id{};
     if (env->GetArrayLength(account) != static_cast<jsize>(id.size())) return javaText(env, "account");
     env->GetByteArrayRegion(account, 0, static_cast<jsize>(id.size()), reinterpret_cast<jbyte*>(id.data()));
-    const auto r = registerWith(text(env, address), id, text(env, pin));
+    const auto r = registerWith(native(env, address), id, native(env, pin));
     if (r.error != RegisterError::None) return javaText(env, describe(r.error));
     return javaText(env, "ok\n" + r.credentials.registKey + "\n" + hex(r.credentials.sessionKey) + "\n" +
                              hex(r.credentials.mac));
@@ -135,13 +135,13 @@ NATIVE(jstring, register)(JNIEnv* env, jobject, jstring address, jbyteArray acco
 NATIVE(jlong, start)(JNIEnv* env, jobject, jobject surface, jstring address, jstring key, jstring session,
                      jint kbps, jobject listener) {
     Credentials c;
-    c.registKey = text(env, key);
+    c.registKey = native(env, key);
     ANativeWindow* const window = ANativeWindow_fromSurface(env, surface);
-    if (!window || !fill(c.sessionKey, text(env, session))) return 0;
+    if (!window || !fill(c.sessionKey, native(env, session))) return 0;
     StreamSettings s;
     s.codec = Codec::Hevc;
     s.bitrateKbps = static_cast<unsigned>(kbps);
-    return reinterpret_cast<jlong>(new Player(env, listener, window, text(env, address), c, s));
+    return reinterpret_cast<jlong>(new Player(env, listener, window, native(env, address), c, s));
 }
 
 NATIVE(void, stop)(JNIEnv* env, jobject, jlong player) {
