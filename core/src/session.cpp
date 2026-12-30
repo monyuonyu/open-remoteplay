@@ -664,7 +664,7 @@ private:
 
     void stream() {
         streaming_ = true;
-        if (!settings_.thrifty && !paths_ && settings_.bitrateKbps >= Reach::kLowest) reach_.emplace(settings_.bitrateKbps);
+        if (!settings_.thrifty && !paths_ && settings_.bitrateKbps >= Reach::kLowest) reach_.emplace();
         nextHeartbeat_ = nextReport_ = lastHeard_ = Clock::now();
         pump(Clock::time_point::max(), [] { return false; });
         streaming_ = false;
@@ -702,11 +702,9 @@ private:
             if (reach_ && now >= nextReach_) {
                 nextReach_ = now + seconds(1);
                 reach_->update(static_cast<unsigned>(stats_.frames - cameBefore_),
-                               static_cast<unsigned>(stats_.lost - lostBefore_),
-                               static_cast<unsigned>((stats_.bytes - bytesBefore_) * 8 / 1000), stats_.targetKbps);
+                               static_cast<unsigned>(stats_.lost - lostBefore_), stats_.targetKbps);
                 cameBefore_ = stats_.frames;
                 lostBefore_ = stats_.lost;
-                bytesBefore_ = stats_.bytes;
                 stats_.nextKbps = reach_->next();
             }
             line_.keepLossesQuiet(settings_.thrifty);
@@ -823,7 +821,7 @@ private:
     LineWatch line_;
     Thrift thrift_{settings_.enoughKbps};
     std::optional<Reach> reach_;  // this or the one above
-    uint64_t cameBefore_ = 0, lostBefore_ = 0, bytesBefore_ = 0;
+    uint64_t cameBefore_ = 0, lostBefore_ = 0;
     Clock::time_point nextThrift_{}, nextReach_{};
     uint64_t reported_ = 0, reportedLost_ = 0;
     Clock::time_point nextHeartbeat_{}, nextReport_{}, lastHeard_{};

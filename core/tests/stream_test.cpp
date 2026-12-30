@@ -182,21 +182,21 @@ static void assembling() {
 }
 
 static void reaching() {
-    const auto after = [](Reach& r, unsigned lost, unsigned used, unsigned target) {
-        for (int s = 0; s < 60; ++s) r.update(60, s < static_cast<int>(lost) ? 1 : 0, used, target);
+    const auto after = [](Reach& r, unsigned lost, unsigned target) {
+        for (unsigned s = 0; s < 30; ++s) r.update(60, s < lost ? 1 : 0, target);
         return r.next();
     };
-    Reach good(100000);
-    CHECK(after(good, 1, 3000, 97000) == 100000);   // hardly any data: it could be anything
-    CHECK(after(good, 1, 20000, 60000) == 100000);  // the console had to come down
-    CHECK(after(good, 10, 20000, 97000) == 100000); // neither good nor bad
-    CHECK(after(good, 1, 20000, 97000) == 150000);
-    CHECK(after(good, 1, 20000, 97000) == 150000);  // one step for each session
-    CHECK(after(good, 30, 20000, 97000) == 66666);
-    CHECK(after(good, 0, 20000, 97000) == 66666);   // bad once is bad enough
-    Reach high(225000), low(30000);
-    CHECK(after(high, 0, 20000, 218000) == Reach::kHighest);
-    CHECK(after(low, 60, 20000, 20000) == Reach::kLowest);
+    Reach r;
+    r.update(60, 0, 233000);
+    CHECK(r.next() == 0);                              // too early to tell
+    CHECK(after(r, 0, 0) == Reach::kHighest);          // what was heard before still holds
+    CHECK(after(r, 0, 233000) == Reach::kHighest);
+    CHECK(after(r, 5, 60000) == 90000);                // it came down to that, and that goes well
+    CHECK(after(r, 20, 60000) == 60000);               // not even that
+    CHECK(after(r, 20, 5000) == Reach::kLowest);
+    CHECK(after(r, 0, 90000) == 135000);
+    Reach silent;
+    CHECK(after(silent, 0, 0) == 0);
 }
 
 static void messages() {
