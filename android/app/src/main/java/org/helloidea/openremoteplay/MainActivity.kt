@@ -7,6 +7,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.res.Configuration
+import android.net.ConnectivityManager
+import android.net.Network
 import android.os.Bundle
 import android.text.InputType
 import android.util.Base64
@@ -35,6 +37,7 @@ class MainActivity : Activity() {
     private lateinit var page: LinearLayout
     private lateinit var status: TextView
     private var message = ""
+    private var shown = false
     private var visit = 0  // so that an answer from before doesn't change a newer page
 
     override fun onCreate(state: Bundle?) {
@@ -59,8 +62,24 @@ class MainActivity : Activity() {
         setIntent(intent)
     }
 
+    // What was found on one network says nothing on another.
+    private val network = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) = again()
+        override fun onLost(network: Network) = again()
+        private fun again() = runOnUiThread { if (shown && saved.contains("session") && ::power.isInitialized) { ++visit; look(power) } }
+    }
+    private lateinit var power: TextView
+
+    override fun onPause() {
+        super.onPause()
+        shown = false
+        getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network)
+    }
+
     override fun onResume() {
         super.onResume()
+        shown = true
+        getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network)
         showHome(intent.getStringExtra("message") ?: "")
         intent.removeExtra("message")
     }
@@ -124,16 +143,17 @@ class MainActivity : Activity() {
         }
         to.addView(play, LinearLayout.LayoutParams(-1, dp(60)).apply { topMargin = dp(22) })
         play.requestFocus()
+        power = state
         look(state)
     }
 
     /** Asks around whether the console is on, without waking it. */
-    private fun look(state: TextView) {
+    private fun look(state: TextView, again: Boolean = false) {
         fun say(colour: Int, words: String) {
             state.text = words
             state.setCompoundDrawablesRelativeWithIntrinsicBounds(Look.Dot(dp(9), colour), null, null, null)
         }
-        say(Look.missing, "確かめています…")
+        if (!again) say(Look.missing, "確かめています…")
         val now = visit
         val id = saved.getString("id", "")
         val address = saved.getString("address", "")!!
@@ -148,6 +168,7 @@ class MainActivity : Activity() {
                     found.awake -> say(Look.good, "起動中")
                     else -> say(Look.asleep, "スタンバイ・遊ぶと起こします")
                 }
+                state.postDelayed({ if (now == visit && shown) look(state, again = true) }, 8000)
             }
         }
     }

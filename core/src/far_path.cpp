@@ -1,6 +1,7 @@
 #include "rp/far_path.h"
 
 #include <algorithm>
+#include <cstdlib>
 
 #include "crypto.h"
 #include "net.h"
@@ -86,8 +87,30 @@ Place placeAtHome(std::intptr_t s) {
     return place({ntohl(out.sin_addr.s_addr), ntohs(port.sin_port)});
 }
 
-std::optional<Place> placeOutside(std::intptr_t s) {
-    for (const auto& [name, port] : {std::pair{"stun.l.google.com", "19302"}, {"stun.cloudflare.com", "3478"}}) {
+std::vector<Place> guessOutside(const Place& first, const std::optional<Place>& second, uint16_t ownPort) {
+    std::vector<Place> out;
+    const auto add = [&](int port) {
+        if (port < 1024 || port > 65535) return;
+        const auto p = static_cast<uint16_t>(port);
+        if (std::none_of(out.begin(), out.end(), [&](const Place& o) { return o.port == p; })) out.push_back({first.address, p});
+    };
+    const int step = second ? int{second->port} - int{first.port} : 0;
+    if (step != 0) {
+        // Ports given out in a row; the places at the console's home take some, too.
+        if (std::abs(step) <= 32)
+            for (int i = 1; i <= 8; ++i) add(second->port + step * i);
+        add(second->port);
+    }
+    add(first.port);
+    add(ownPort);  // many keep to our own as long as it's free
+    return out;
+}
+
+std::vector<Place> placesOutside(std::intptr_t s) {
+    std::vector<Place> seen;
+    for (const auto& [name, port] : {std::pair{"stun.l.google.com", "19302"}, {"stun.cloudflare.com", "3478"},
+                                     {"stun.nextcloud.com", "3478"}}) {
+        if (seen.size() == 2) break;
         addrinfo want{}, *found = nullptr;
         want.ai_family = AF_INET;
         want.ai_socktype = SOCK_DGRAM;
@@ -99,14 +122,19 @@ std::optional<Place> placeOutside(std::intptr_t s) {
         std::array<uint8_t, 12> id;
         crypto::random(id.data(), id.size());
         const auto question = stunRequest(id);
-        for (int i = 0; i < 3; ++i) {
+        const auto before = seen.size();
+        for (int i = 0; i < 3 && seen.size() == before; ++i) {
             sendTo(handleOf(s), server, question.data(), question.size());
             const auto until = Clock::now() + milliseconds(700);
             while (const auto p = receiveFrom(handleOf(s), until))
-                if (const auto seen = stunAnswer(p->second.data(), p->second.size(), id)) return place(*seen);
+                if (const auto at = stunAnswer(p->second.data(), p->second.size(), id)) {
+                    seen.push_back(place(*at));
+                    break;
+                }
         }
     }
-    return std::nullopt;
+    if (seen.empty()) return {};
+    return guessOutside(seen[0], seen.size() > 1 ? std::optional(seen[1]) : std::nullopt, placeAtHome(s).port);
 }
 
 std::optional<Place> findPath(std::intptr_t s, const Peer& ours, const Peer& theirs, const std::vector<Place>& places,

@@ -244,9 +244,12 @@ NATIVE(void, closeSocket)(JNIEnv*, jobject, jlong socket) { closePathSocket(stat
 NATIVE(jstring, home)(JNIEnv* env, jobject, jlong socket) {
     return javaText(env, placeText(placeAtHome(static_cast<std::intptr_t>(socket))));
 }
-NATIVE(jstring, outside)(JNIEnv* env, jobject, jlong socket) {
-    const auto p = placeOutside(static_cast<std::intptr_t>(socket));
-    return javaText(env, p ? placeText(*p) : "");
+NATIVE(jobjectArray, outside)(JNIEnv* env, jobject, jlong socket) {
+    const auto places = placesOutside(static_cast<std::intptr_t>(socket));
+    const auto out = env->NewObjectArray(static_cast<jsize>(places.size()), env->FindClass("java/lang/String"), nullptr);
+    for (size_t i = 0; i < places.size(); ++i)
+        env->SetObjectArrayElement(out, static_cast<jsize>(i), javaText(env, placeText(places[i])));
+    return out;
 }
 NATIVE(jstring, findPath)(JNIEnv* env, jobject, jlong socket, jbyteArray name, jint id, jbyteArray peer, jint peerId,
                           jobjectArray places) {

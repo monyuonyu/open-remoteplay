@@ -23,7 +23,11 @@ struct Peer {
 std::optional<std::intptr_t> openPathSocket();
 void closePathSocket(std::intptr_t socket);
 Place placeAtHome(std::intptr_t socket);
-std::optional<Place> placeOutside(std::intptr_t socket);  // asks a STUN server
+// Where we are for the world outside, as two STUN servers see it; the likeliest
+// comes first. Some routers, most of all those of mobile networks, use another
+// port for everybody we talk to. Then these are guesses at the next ones.
+std::vector<Place> placesOutside(std::intptr_t socket);
+std::vector<Place> guessOutside(const Place& first, const std::optional<Place>& second, uint16_t ownPort);
 
 // Knocks at all the places until one answers, for some 12 seconds.
 std::optional<Place> findPath(std::intptr_t socket, const Peer& ours, const Peer& theirs,

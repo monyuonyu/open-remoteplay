@@ -30,7 +30,7 @@ object Native {
     external fun openSocket(): Long
     external fun closeSocket(socket: Long)
     external fun home(socket: Long): String  // "address:port", like all the places here
-    external fun outside(socket: Long): String
+    external fun outside(socket: Long): Array<String>  // the likeliest first
     external fun findPath(socket: Long, name: ByteArray, id: Int, peer: ByteArray, peerId: Int, places: Array<String>): String
     external fun settle(socket: Long, name: ByteArray, id: Int, peer: ByteArray, peerId: Int, path: String, ms: Int): Boolean
     external fun line(player: Long): IntArray

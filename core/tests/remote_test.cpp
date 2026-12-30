@@ -384,6 +384,22 @@ static void beginning() {
 }
 
 // The same finding of a path, with real sockets on this machine
+static void guesses() {
+    const auto ports = [](const std::vector<Place>& p) {
+        std::vector<int> out;
+        for (const auto& x : p) out.push_back(x.port);
+        return out;
+    };
+    using Ports = std::vector<int>;
+    const Place first{"1.2.3.4", 40000};
+    CHECK(ports(guessOutside(first, Place{"1.2.3.4", 40000}, 40000)) == Ports{40000});
+    CHECK((ports(guessOutside(first, std::nullopt, 5000)) == Ports{40000, 5000}));
+    CHECK((ports(guessOutside(first, Place{"1.2.3.4", 40002}, 5000)) ==
+           Ports{40004, 40006, 40008, 40010, 40012, 40014, 40016, 40018, 40002, 40000, 5000}));
+    CHECK((ports(guessOutside(first, Place{"1.2.3.4", 1500}, 5000)) == Ports{1500, 40000, 5000}));  // at random
+    CHECK((ports(guessOutside({"1.2.3.4", 65530}, Place{"1.2.3.4", 65534}, 5000)) == Ports{65534, 65530, 5000}));
+}
+
 static void sockets() {
     const auto a = openPathSocket(), b = openPathSocket();
     CHECK(a && b);
@@ -412,6 +428,7 @@ static void sockets() {
 }
 
 int main() {
+    guesses();
     sockets();
     beginning();
     paths();

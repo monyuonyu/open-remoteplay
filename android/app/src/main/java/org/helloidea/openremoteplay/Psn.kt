@@ -2,6 +2,7 @@ package org.helloidea.openremoteplay
 
 import android.content.Context
 import android.util.Base64
+import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedInputStream
@@ -310,15 +311,23 @@ object Psn {
                 send("RESULT", offer.number, JSONObject())
                 val outside = Native.outside(socket)
                 val home = Native.home(socket)
-                send("OFFER", ++sent, request(offer, 2, listOfNotNull(outside.ifEmpty { null }?.let { place("STATIC", it) },
-                    place("LOCAL", home)), base64(name)))
+                // Without the addresses: how the ports go tells what kind of router is in between.
+                val own = home.substringAfter(':').toInt()
+                Log.i("RemotePlay", "path ${used.size}: ports outside, compared with ours: " +
+                    outside.joinToString(" ") { (it.substringAfter(':').toInt() - own).toString() }.ifEmpty { "none" })
+                send("OFFER", ++sent, request(offer, 2, outside.mapIndexed { i, at -> place(if (i == 0) "STATIC" else "STUN", at) } +
+                    place("LOCAL", home), base64(name)))
+                val began = System.nanoTime()
                 val path = Native.findPath(socket, name, number, offer.name, offer.id,
                     offer.places.map { "${it.getString("addr")}:${it.getInt("port")}" }.toTypedArray())
+                Log.i("RemotePlay", "path ${used.size}: ${if (path.isEmpty()) "nobody answered" else "open"} after " +
+                    "${(System.nanoTime() - began) / 1_000_000} ms, console offered " +
+                    offer.places.joinToString(" ") { it.getString("type") })
                 if (path.isEmpty() || stopped) throw IOException("この回線からは PS5 に直接つながりません")
                 val known = offer.places.firstOrNull { "${it.getString("addr")}:${it.getInt("port")}" == path }
                 // It has to hear which of our addresses it will be talking to.
                 val near = known?.getString("type") == "LOCAL" || path.startsWith("192.168.") || path.startsWith("10.")
-                val ours = if (near || outside.isEmpty()) home else outside
+                val ours = if (near || outside.isEmpty()) home else outside[0]
                 send("ACCEPT", ++sent, request(offer, 0, listOf((known?.let { JSONObject(it.toString()) } ?: place("STATIC", path))
                     .put("mappedAddr", ours.substringBefore(':')).put("mappedPort", ours.substringAfter(':').toInt())), ""))
                 if (!Native.settle(socket, name, number, offer.name, offer.id, path, 700)) throw IOException("PS5 への道が閉じました")
