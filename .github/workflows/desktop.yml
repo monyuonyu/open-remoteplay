@@ -65,8 +65,9 @@ jobs:
             fi
             cp ffmpeg/COPYING.LGPLv2.1 out/licenses/FFmpeg.txt
           fi
-          cp LICENSE README.md README.ja.md out/
-          if [ -f THIRD-PARTY.md ]; then cp THIRD-PARTY.md out/; fi
+          cp LICENSE out/
+          # Away from the repository their links have to say where that is.
+          for f in README.md README.ja.md README.zh-CN.md THIRD-PARTY.md; do python3 tools/links_for_package.py "$f" > "out/$f"; done
           cp third_party/SDL/LICENSE.txt out/licenses/SDL.txt
           cp third_party/opus/COPYING out/licenses/Opus.txt
           cp third_party/mbedtls/LICENSE out/licenses/MbedTLS.txt
