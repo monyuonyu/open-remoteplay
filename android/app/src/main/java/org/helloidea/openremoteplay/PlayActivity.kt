@@ -313,6 +313,7 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
     private var before = 0  // kilobytes in this session, when last looked at
     private var beforeAt = 0L
     private var earlier = 0  // kilobytes in the sessions before this one, as when the quality was changed
+    private var latest = 0  // and in this one
     private var measuring = false
 
     private fun showPanel() {
@@ -325,6 +326,13 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
 
     private fun belowTouchpad() =
         if (controls.visibility == View.VISIBLE) min(controls.height.toFloat(), controls.width / 1.9f) * .2f else 0f
+
+    /** All the kilobytes since the game was opened. To be asked now and then, or it misses a session. */
+    private fun total(line: IntArray): Int {
+        if (line[2] < latest) earlier += latest
+        latest = line[2]
+        return earlier + latest
+    }
 
     private fun measure() {
         if (measuring) return
@@ -342,15 +350,12 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
                 if (line == null) panel.hide()
                 return
             }
-            if (line[2] < before) {  // another session has begun
-                earlier += before
-                beforeAt = 0
-            }
+            val total = total(line)
+            if (line[2] < before) beforeAt = 0  // another session has begun
             val at = System.nanoTime()
             val now = if (beforeAt == 0L) -1 else ((line[2] - before) * 8 / ((at - beforeAt) / 1e9)).toInt()
             before = line[2]
             beforeAt = at
-            val total = earlier + line[2]
             panel.tell(away(), narrow(line), now, total)
             if (now >= 0) meter.text = "${LinePanel.speed(now)} ・ ${LinePanel.amount(total)}"
             main.postDelayed(this, 1000)
@@ -384,6 +389,7 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
             val now = narrow(line)
             if (now != wasNarrow) showLine()
             wasNarrow = now
+            total(line)
             learn(line)
             main.postDelayed(this, 2000)
         }
