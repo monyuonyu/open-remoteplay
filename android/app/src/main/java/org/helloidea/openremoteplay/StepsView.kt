@@ -10,13 +10,17 @@ import android.graphics.Path
 import android.view.Gravity
 import android.view.View
 import android.view.animation.LinearInterpolator
+import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.LinearLayout.LayoutParams as Row
+import android.widget.LinearLayout.VERTICAL
+import android.widget.ScrollView
 import android.widget.TextView
 import org.helloidea.openremoteplay.Look.dp
 
 /** What has to happen before there's a picture: what's done, what's going on and what's still to come. */
 @SuppressLint("ViewConstructor")
-class StepsView(context: Context, private val onAgain: () -> Unit, private val onBack: () -> Unit) : LinearLayout(context) {
+class StepsView(context: Context, private val onAgain: () -> Unit, private val onBack: () -> Unit) : FrameLayout(context) {
     private enum class State { WAITING, NOW, DONE, SKIPPED, FAILED }
 
     private class Mark(context: Context) : View(context) {
@@ -95,7 +99,10 @@ class StepsView(context: Context, private val onAgain: () -> Unit, private val o
     private val list = LinearLayout(context).apply { orientation = VERTICAL }
     private val trouble = Look.text(context, "", 15f).apply { setLineSpacing(0f, 1.2f) }
     private val buttons = LinearLayout(context).apply { clipChildren = false }
-    private val again = Look.button(context, "もう一度", 16f, Look.primary(context)) { onAgain() }
+    private val again = Look.button(context, context.getString(R.string.again), 16f, Look.primary(context)) { onAgain() }
+    private val leave = Look.button(context, context.getString(R.string.back), 15f, Look.quiet(context)) { onBack() }.apply { isFocusable = false }
+    private val card = LinearLayout(context)
+    private val side = LinearLayout(context)
     private val marks = ArrayList<Mark>()
     private val names = ArrayList<TextView>()
     private var now = -1
@@ -104,31 +111,65 @@ class StepsView(context: Context, private val onAgain: () -> Unit, private val o
     var quiet = false
 
     init {
-        orientation = VERTICAL
-        gravity = Gravity.CENTER
         background = Look.Backdrop()
         isClickable = true  // the game's controls below aren't for now
-        clipChildren = false
-        val card = LinearLayout(context).apply {
-            orientation = VERTICAL
+        val way = LinearLayout(context).apply { orientation = VERTICAL }
+        way.addView(title)
+        way.addView(list, Row(-1, -2).apply { topMargin = dp(12) })
+        side.orientation = VERTICAL
+        side.visibility = GONE
+        side.clipChildren = false
+        trouble.accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
+        side.addView(trouble, Row(-1, -2))
+        buttons.addView(again, Row(0, dp(48), 1f))
+        buttons.addView(Look.button(context, context.getString(R.string.back), 16f, Look.quiet(context)) { onBack() },
+            Row(0, dp(48), 1f).apply { marginStart = dp(12) })
+        side.addView(buttons, Row(-1, -2).apply { topMargin = dp(16) })
+        card.apply {
             background = Look.card(context)
             setPadding(dp(30), dp(22), dp(30), dp(22))
+            gravity = Gravity.CENTER_VERTICAL
             clipChildren = false
             clipToPadding = false
+            addView(way)
+            addView(side)
         }
-        card.addView(title)
-        card.addView(list, LayoutParams(-1, -2).apply { topMargin = dp(12) })
-        card.addView(trouble, LayoutParams(-1, -2).apply { topMargin = dp(10) })
-        buttons.addView(again, LayoutParams(0, dp(48), 1f))
-        buttons.addView(Look.button(context, "戻る", 16f, Look.quiet(context)) { onBack() }, LayoutParams(0, dp(48), 1f).apply { marginStart = dp(12) })
-        card.addView(buttons, LayoutParams(-1, -2).apply { topMargin = dp(14) })
-        addView(card, LayoutParams(dp(430), -2))
+        val middle = LinearLayout(context).apply {
+            gravity = Gravity.CENTER
+            clipChildren = false
+            addView(card)
+        }
+        addView(ScrollView(context).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = false
+            addView(middle)
+        }, FrameLayout.LayoutParams(-1, -1))
+        addView(leave, FrameLayout.LayoutParams(dp(96), dp(44), Gravity.TOP or Gravity.START).apply { setMargins(dp(12), dp(10), 0, 0) })
+        arrange()
+    }
+
+    /** What went wrong goes beside the steps: a phone on its side is too low to have it below them. */
+    private fun arrange() {
+        val stuck = side.visibility == VISIBLE
+        val room = (if (width > 0) width else resources.displayMetrics.widthPixels) - dp(24)
+        val beside = stuck && room >= dp(560)
+        card.orientation = if (beside) LinearLayout.HORIZONTAL else VERTICAL
+        card.layoutParams = Row(minOf(room, dp(if (beside) 760 else 430)), -2)
+        card.getChildAt(0).layoutParams = if (beside) Row(0, -2, 1f) else Row(-1, -2)
+        side.layoutParams = if (beside) Row(0, -2, 1.1f).apply { marginStart = dp(26) }
+        else Row(-1, -2).apply { topMargin = dp(10) }
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldW: Int, oldH: Int) {
+        super.onSizeChanged(w, h, oldW, oldH)
+        if (w != oldW) post(::arrange)
     }
 
     fun begin(heading: String, steps: List<String>) {
         title.text = heading
-        trouble.visibility = GONE
-        buttons.visibility = GONE
+        side.visibility = GONE
+        leave.visibility = VISIBLE
+        arrange()
         list.removeAllViews()
         marks.clear()
         names.clear()
@@ -142,9 +183,9 @@ class StepsView(context: Context, private val onAgain: () -> Unit, private val o
         val mark = Mark(context)
         val text = Look.text(context, name, 16f, Look.soft)
         val row = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
-        row.addView(mark, LayoutParams(dp(24), dp(24)))
-        row.addView(text, LayoutParams(0, -2, 1f).apply { marginStart = dp(14) })
-        list.addView(row, LayoutParams(-1, dp(36)))
+        row.addView(mark, Row(dp(24), dp(24)))
+        row.addView(text, Row(0, -2, 1f).apply { marginStart = dp(14) })
+        list.addView(row, Row(-1, dp(34)))
         marks += mark
         names += text
     }
@@ -177,22 +218,31 @@ class StepsView(context: Context, private val onAgain: () -> Unit, private val o
         name?.let { names[i].text = it }
         names[i].setTextColor(if (state == State.WAITING || state == State.SKIPPED) Look.soft else Look.ink)
         marks[i].contentDescription = when (state) {
-            State.WAITING -> "これから"
-            State.NOW -> "進行中"
-            State.DONE -> "できた"
-            State.SKIPPED -> "とばした"
-            State.FAILED -> "できなかった"
-        }
+            State.WAITING -> R.string.mark_waiting
+            State.NOW -> R.string.mark_now
+            State.DONE -> R.string.mark_done
+            State.SKIPPED -> R.string.mark_skipped
+            State.FAILED -> R.string.mark_failed
+        }.let(context::getString)
     }
 
-    /** Stays, so that one can see how far it got. */
-    fun fail(why: String) {
+    /** It takes longer than one would want to look at a picture that stands still. */
+    fun loud() {
+        if (!quiet) return
+        quiet = false
+        visibility = VISIBLE
+    }
+
+    /** Stays, so that one can see how far it got. [byController] when no finger is to be expected. */
+    fun fail(why: String, byController: Boolean) {
         quiet = false
         if (now in marks.indices) set(now, State.FAILED)
         trouble.text = why
-        trouble.visibility = VISIBLE
-        buttons.visibility = VISIBLE
+        side.visibility = VISIBLE
+        leave.visibility = GONE  // there's one beside the other button now
+        arrange()
         visibility = VISIBLE
+        again.isFocusableInTouchMode = byController
         again.requestFocus()
     }
 
@@ -202,5 +252,6 @@ class StepsView(context: Context, private val onAgain: () -> Unit, private val o
         visibility = GONE
     }
 
-    val failed get() = buttons.visibility == VISIBLE
+    val failed get() = visibility == VISIBLE && side.visibility == VISIBLE
+    val connecting get() = visibility == VISIBLE && side.visibility != VISIBLE
 }

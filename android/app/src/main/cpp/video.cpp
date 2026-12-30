@@ -10,9 +10,6 @@ namespace rp {
 
 VideoOutput::VideoOutput(ANativeWindow* window, const std::string& decoder, Codec codec, unsigned width, unsigned height, unsigned fps) {
     const char* const mime = codec == Codec::Hevc ? "video/hevc" : "video/avc";
-    if (!decoder.empty()) codec_ = AMediaCodec_createCodecByName(decoder.c_str());
-    if (!codec_) codec_ = AMediaCodec_createDecoderByType(mime);
-    if (!codec_) throw std::runtime_error("no decoder");
     AMediaFormat* const format = AMediaFormat_new();
     AMediaFormat_setString(format, AMEDIAFORMAT_KEY_MIME, mime);
     AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_WIDTH, static_cast<int32_t>(width));
@@ -22,14 +19,21 @@ VideoOutput::VideoOutput(ANativeWindow* window, const std::string& decoder, Code
     AMediaFormat_setInt32(format, "low-latency", 1);
     AMediaFormat_setInt32(format, "priority", 0);
     AMediaFormat_setInt32(format, "vendor.qti-ext-dec-low-latency.enable", 1);
-    const bool ok = AMediaCodec_configure(codec_, format, window, nullptr, 0) == AMEDIA_OK &&
-                    AMediaCodec_start(codec_) == AMEDIA_OK;
+    const auto begin = [&](AMediaCodec* codec) {
+        if (!codec) return false;
+        if (AMediaCodec_configure(codec, format, window, nullptr, 0) == AMEDIA_OK && AMediaCodec_start(codec) == AMEDIA_OK) {
+            codec_ = codec;
+            return true;
+        }
+        AMediaCodec_delete(codec);
+        return false;
+    };
+    // One that doesn't take this is no reason to do without a picture.
+    const bool chosen = !decoder.empty() && begin(AMediaCodec_createCodecByName(decoder.c_str()));
+    const bool ok = chosen || begin(AMediaCodec_createDecoderByType(mime));
     AMediaFormat_delete(format);
-    if (!ok) {
-        AMediaCodec_delete(codec_);
-        throw std::runtime_error("the decoder didn't start");
-    }
-    RP_LOG("decoder: %s", decoder.empty() ? "any" : decoder.c_str());
+    if (!ok) throw std::runtime_error("the decoder didn't start");
+    RP_LOG("decoder: %s", chosen ? decoder.c_str() : "any");
     thread_ = std::thread([this] { showPictures(); });
 }
 
@@ -41,6 +45,7 @@ VideoOutput::~VideoOutput() {
 }
 
 bool VideoOutput::submit(const VideoFrame& f) {
+    if (broken_) throw std::runtime_error("the decoder gave up");  // ends the session, which says so
     const auto index = AMediaCodec_dequeueInputBuffer(codec_, 12000);
     if (index < 0) {
         ++refused_;
@@ -76,16 +81,21 @@ void VideoOutput::report(int64_t firstPacket) {
 }
 
 void VideoOutput::showPictures() {
+    int failures = 0;  // in a row
     while (running_) {
         AMediaCodecBufferInfo info;
         auto newest = AMediaCodec_dequeueOutputBuffer(codec_, &info, 50000);
         if (newest < 0) {
             if (newest < AMEDIACODEC_INFO_OUTPUT_BUFFERS_CHANGED) {
-                RP_LOG("decoder: %zd", newest);
+                if (failures == 0) RP_LOG("decoder: %zd", newest);
+                if (++failures == 100) broken_ = true;
                 std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            } else {
+                failures = 0;
             }
             continue;
         }
+        failures = 0;
         // Of several, only the last matters.
         for (;;) {
             const auto next = AMediaCodec_dequeueOutputBuffer(codec_, &info, 0);

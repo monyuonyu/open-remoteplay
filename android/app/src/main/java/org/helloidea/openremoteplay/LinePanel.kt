@@ -14,12 +14,21 @@ import org.helloidea.openremoteplay.Look.dp
 
 /** Shown for a while after a touch: what the connection is like and takes, and the qualities to change to. */
 @SuppressLint("ViewConstructor")
-class LinePanel(context: Context, always: Boolean, private val onQuality: (Quality) -> Unit, private val onAlways: (Boolean) -> Unit) :
+class LinePanel(context: Context, alwaysOn: Boolean, private val onQuality: (Quality) -> Unit, private val onAlways: (Boolean) -> Unit,
+                private val onStop: () -> Unit) :
     LinearLayout(context) {
     private val head = Look.text(context, "", 15f, bold = true)
     private val use = Look.text(context, "", 14f, Look.soft)
     private val buttons = ArrayList<TextView>()
     private val away = Runnable { hide() }
+    private val always = Switch(context)
+    private val ends = LinearLayout(context).apply { clipChildren = false }
+
+    /** A controller or a remote control moves around on it, instead of playing. */
+    var grabbed = false
+        private set
+    /** When it goes, in whichever way. */
+    var onGone = {}
 
     init {
         orientation = VERTICAL
@@ -42,7 +51,7 @@ class LinePanel(context: Context, always: Boolean, private val onQuality: (Quali
             setPadding(gap, gap, gap, gap)
         }
         for (q in qualities) {
-            val b = Look.button(context, q.name, 14f, Look.segment(context, false)) {
+            val b = Look.button(context, context.getString(q.name), 14f, Look.segment(context, false)) {
                 onQuality(q)
                 stay()
             }.apply { isFocusable = false }  // a controller's cross belongs to the game
@@ -50,36 +59,54 @@ class LinePanel(context: Context, always: Boolean, private val onQuality: (Quali
             track.addView(b, LayoutParams(0, context.dp(40), 1f))
         }
         addView(track, LayoutParams(-1, -2).apply { topMargin = context.dp(10) })
-        addView(Switch(context).apply {
-            text = "通信量をいつも小さく出す"
+        addView(always.apply {
+            text = context.getString(R.string.always_show)
             textSize = 14f
             setTextColor(Look.soft)
-            isChecked = always
+            isChecked = alwaysOn
+            background = Look.quiet(context)
+            setPadding(context.dp(10), 0, context.dp(10), 0)
             isFocusable = false
             setOnCheckedChangeListener { _, on ->
                 onAlways(on)
                 stay()
             }
         }, LayoutParams(-1, context.dp(40)).apply { topMargin = context.dp(6) })
+        ends.addView(Look.button(context, context.getString(R.string.hide), 14f, Look.quiet(context)) { hide() }, LayoutParams(0, context.dp(40), 1f))
+        ends.addView(Look.button(context, context.getString(R.string.stop_playing), 14f, Look.quiet(context)) { onStop() },
+            LayoutParams(0, context.dp(40), 1f))
+        addView(ends, LayoutParams(-1, -2).apply { topMargin = context.dp(4) })
     }
 
-    fun show(kbps: Int) {
+    /** [grab] when it's to be used without touching the screen. */
+    fun show(kbps: Int, grab: Boolean = false) {
+        grabbed = grab
         mark(kbps)
+        ends.visibility = if (grab) View.VISIBLE else View.GONE
+        for (b in buttons + always) {
+            b.isFocusable = grab
+            // Or it can't have the focus before the first arrow is pressed, if the screen was touched last.
+            b.isFocusableInTouchMode = grab
+        }
         animate().cancel()
         alpha = 1f
         visibility = View.VISIBLE
+        if (grab) (buttons.firstOrNull { it.isSelected } ?: buttons[0]).requestFocus()
         stay()
     }
 
     fun mark(kbps: Int) = qualities.forEachIndexed { i, q ->
         buttons[i].background = Look.segment(context, q.kbps == kbps)
+        buttons[i].isSelected = q.kbps == kbps
         buttons[i].setTextColor(if (q.kbps == kbps) Look.ink else Look.soft)
     }
 
     /** [now] in kbit/s, or negative when it isn't known yet; [total] in kilobytes. */
     fun tell(far: Boolean, narrow: Boolean, now: Int, total: Int) {
-        head.text = (if (far) "外から" else "家の中") + if (narrow) "・混んでいます" else "・良好"
-        use.text = (if (now < 0) "" else "${speed(now)} ・ ") + "今回 ${amount(total)}"
+        head.text = context.getString(R.string.line_state, context.getString(if (far) R.string.from_away else R.string.at_home),
+            context.getString(if (narrow) R.string.line_busy else R.string.line_good))
+        use.text = if (now < 0) context.getString(R.string.line_total, amount(total))
+        else context.getString(R.string.line_use, speed(now), amount(total))
     }
 
     companion object {
@@ -90,11 +117,14 @@ class LinePanel(context: Context, always: Boolean, private val onQuality: (Quali
 
     fun hide() {
         removeCallbacks(away)
+        if (visibility == View.GONE) return
+        grabbed = false
         visibility = View.GONE
+        onGone()
     }
 
-    private fun stay() {
+    fun stay() {
         removeCallbacks(away)
-        postDelayed(away, 6000)
+        if (visibility == View.VISIBLE) postDelayed(away, if (grabbed) 20000 else 6000)
     }
 }

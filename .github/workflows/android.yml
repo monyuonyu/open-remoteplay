@@ -26,7 +26,20 @@ jobs:
         with:
           gradle-version: "8.10.2"
       - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" "cmake;3.22.1" > /dev/null
-      - run: gradle -p android assembleDebug lintDebug --no-daemon
+      # Signed only where the key is known, which it isn't for others' branches.
+      - env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE" ]; then
+            export RELEASE_KEYSTORE="$RUNNER_TEMP/release.keystore"
+            [ -n "$RELEASE_KEY_PASSWORD" ] || unset RELEASE_KEY_PASSWORD
+            base64 -d <<< "$KEYSTORE" > "$RELEASE_KEYSTORE"
+          fi
+          gradle -p android assembleDebug assembleRelease lintDebug --no-daemon
+          rm -f "$RUNNER_TEMP/release.keystore"
       # 64-bit libraries have to fit devices with 16 KB memory pages.
       - run: |
           unzip -q android/app/build/outputs/apk/debug/app-debug.apk 'lib/*' -d apk
@@ -37,20 +50,43 @@ jobs:
         with:
           name: open-remoteplay-android-debug
           path: android/app/build/outputs/apk/debug/*.apk
-      # Opens it on an emulator, presses through the first screens without a
-      # console around, and looks for a crash.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: open-remoteplay-android-release
+          path: android/app/build/outputs/apk/release/*.apk
+  # Opens it on an emulator, goes through the screens in both languages without
+  # a console around, and looks for a crash.
+  try:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {kind: phone, api-level: 34, arch: x86_64, target: google_apis}
+          - {kind: tv, api-level: 34, arch: x86, target: android-tv}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: open-remoteplay-android-debug
+          path: apk
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
-        timeout-minutes: 12
+        timeout-minutes: 25
+        env:
+          APK: apk/app-debug.apk
         with:
-          api-level: 34
-          arch: x86_64
-          target: google_apis
-          script: bash android/smoke-test.sh
+          api-level: ${{ matrix.api-level }}
+          arch: ${{ matrix.arch }}
+          target: ${{ matrix.target }}
+          script: bash android/smoke-test.sh ${{ matrix.kind }}
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: android-screens
-          path: "*.png"
+          name: android-screens-${{ matrix.kind }}
+          path: |
+            screens/*.png
+            log.txt

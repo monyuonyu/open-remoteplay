@@ -24,7 +24,7 @@ private:
     void report(int64_t firstPacketMicros);
     AMediaCodec* codec_ = nullptr;
     Bytes headers_;
-    std::atomic<bool> running_{true};
+    std::atomic<bool> running_{true}, broken_{false};
     // How it's doing, said in the log every five seconds.
     unsigned shown_ = 0, skipped_ = 0;
     std::atomic<unsigned> refused_{0};

@@ -1,7 +1,6 @@
 package org.helloidea.openremoteplay
 
 import android.app.Activity
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.hardware.input.InputManager
@@ -25,15 +24,25 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.TextView
 import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-class PlayActivity : Activity(), SurfaceHolder.Callback {
-    // Everything slow happens here, one thing after another.
-    private val worker = Executors.newSingleThreadExecutor()
+/** One try at connecting. Whatever still comes from an earlier one counts for nothing. */
+class Attempt {
+    private val end = CountDownLatch(1)
+    val over get() = end.count == 0L
+    fun cancel() = end.countDown()
+    /** False when it was cancelled meanwhile. */
+    fun sleep(ms: Long) = !end.await(ms, TimeUnit.MILLISECONDS)
+}
+
+open class PlayActivity : Activity(), SurfaceHolder.Callback {
     private val main = Handler(Looper.getMainLooper())
     private lateinit var steps: StepsView
     private lateinit var picture: SurfaceView
@@ -41,34 +50,41 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
     private lateinit var badge: LineBadge
     private lateinit var panel: LinePanel
     private lateinit var meter: TextView
-    @Volatile private var wanted = false
+    private var attempt = Attempt().apply { cancel() }
+    private var playing = false  // there's a picture
     private var player = 0L  // set by the worker, under the lock
     private val lock = Any()
     @Volatile private var far: Psn.Call? = null  // while the console isn't at home
-    private var retries = 0
+    @Volatile private var retries = 0
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        speak()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         picture = SurfaceView(this)
         picture.holder.addCallback(this)
         picture.isFocusable = true
         picture.setOnCapturedPointerListener { _, e -> onTouchpad(e) }
-        controls = TouchControls(this, { showControls(false) }, ::showPanel) { touched = it; send() }
+        controls = TouchControls(this, { showControls(false) }, { showPanel() }) { touched = it; send() }
         // A TV has no use for them, nor has a phone with a controller.
         showControls(!hasController())
         getSystemService(InputManager::class.java).registerInputDeviceListener(devices, main)
         badge = LineBadge(this)
-        panel = LinePanel(this, saved.getBoolean("meter", false), ::change) { on ->
+        panel = LinePanel(this, saved.getBoolean("meter", false), ::change, { on ->
             saved.edit().putBoolean("meter", on).apply()
             meter.visibility = if (on) View.VISIBLE else View.GONE
             measure()
+        }, ::finish)
+        panel.onGone = {
+            releaseAll()  // what was held on the panel isn't for the game
+            picture.requestFocus()
+            picture.requestPointerCapture()
         }
         meter = Look.text(this, "", 11f, Color.argb(210, 255, 255, 255)).apply {
             setShadowLayer(3f, 0f, 0f, Color.BLACK)  // to be read on a bright picture, too
             visibility = if (saved.getBoolean("meter", false)) View.VISIBLE else View.GONE
         }
-        steps = StepsView(this, ::again) { leave("") }
+        steps = StepsView(this, { retries = 0; start() }, ::finish)
         setContentView(FrameLayout(this).apply {
             addView(picture, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
             addView(controls, FrameLayout.LayoutParams(-1, -1))
@@ -102,7 +118,8 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
     override fun onWindowFocusChanged(focused: Boolean) {
         super.onWindowFocusChanged(focused)
         if (focused) window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
-            View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+            View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+            View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
         else releaseAll()
         if (focused) picture.requestPointerCapture()
     }
@@ -111,74 +128,108 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
      * To save power, Wi-Fi sleeps between looking for what has come in. That made some pictures
      * a tenth of a second late and more, so it's kept awake for as long as there's a game.
      */
-    private val awake by lazy {
+    private val awake: WifiManager.WifiLock? by lazy {
         @Suppress("DEPRECATION")  // what replaced it begins with Android 10
-        applicationContext.getSystemService(WifiManager::class.java).createWifiLock(
+        // A TV that only knows cables has no such service.
+        (applicationContext.getSystemService(WifiManager::class.java) as WifiManager?)?.createWifiLock(
             if (Build.VERSION.SDK_INT >= 29) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else WifiManager.WIFI_MODE_FULL_HIGH_PERF,
-            "open-remoteplay").apply { setReferenceCounted(false) }
+            "open-remoteplay")?.apply { setReferenceCounted(false) }
     }
 
+    private var surface = false
+
     override fun surfaceCreated(holder: SurfaceHolder) {
-        wanted = true
-        awake.acquire()
-        worker.execute(::connect)
+        surface = true
+        awake?.acquire()
+        retries = 0
+        start()
     }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
-        // The decoder must be off the surface before this returns.
-        wanted = false
-        worker.submit(::disconnect).get()
-        awake.release()
+        surface = false
+        attempt.cancel()
+        still()
+        // The decoder must be off the surface before this returns. The goodbye can take seconds, which the screen can't wait.
+        synchronized(lock) { if (player != 0L) Native.letGo(player) }
+        worker.execute(::disconnect)
+        awake?.release()
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        main.removeCallbacks(ticking)
-        main.removeCallbacks(watch)
+        attempt.cancel()
+        main.removeCallbacksAndMessages(null)
         getSystemService(InputManager::class.java).unregisterInputDeviceListener(devices)
-        worker.shutdown()
     }
 
-    private fun show(change: StepsView.() -> Unit) = main.post { if (!isFinishing) steps.change() }
+    /** Only while [a] is what's going on. */
+    protected fun show(a: Attempt, change: StepsView.() -> Unit) = main.post { if (!a.over) steps.change() }
 
-    private fun fail(why: String) = main.post {
-        main.removeCallbacks(watch)
-        panel.hide()
-        badge.animate().cancel()
-        badge.alpha = 0f
-        steps.fail(why)
-        // The console is told at once, so that it's free for the next try.
-        if (!worker.isShutdown) worker.execute(::disconnect)
-    }
-
-    private fun again() {
-        retries = 0
-        worker.execute {
-            disconnect()
-            connect()
+    protected fun fail(a: Attempt, why: String) {
+        main.post {
+            if (a.over) return@post
+            a.cancel()
+            still()
+            panel.hide()
+            badge.hide()
+            steps.fail(why, hasController())
+            // The console is told at once, so that it's free for the next try.
+            worker.execute(::disconnect)
         }
     }
 
-    private fun leave(message: String) = main.post {
-        if (isFinishing) return@post
-        startActivity(Intent(this, MainActivity::class.java).putExtra("message", message)
-            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
-        finish()
+    /** Nothing goes to the game any more, and nothing is asked about it. */
+    private fun still() {
+        releaseAll()
+        playing = false
+        main.removeCallbacks(watch)
+        main.removeCallbacks(louder)
     }
 
-    private fun connect() {
-        if (!wanted || player != 0L) return
+    /**
+     * Connects, or connects anew. [quietly] leaves the last picture where it is meanwhile. The old
+     * connection ends first, whatever it was doing; [after] gives the console time to notice.
+     */
+    private fun start(quietly: Boolean = false, after: Long = 0) {
+        attempt.cancel()
+        still()
+        if (!surface) return
+        val a = Attempt()
+        attempt = a
+        steps.quiet = quietly
+        if (!quietly) {
+            panel.hide()
+            badge.hide()
+        }
+        steps.begin(getString(if (retries > 0) R.string.reconnecting else R.string.connecting),
+            listOf(R.string.step_find, R.string.step_connect, R.string.step_picture).map(::getString))
+        if (quietly) main.postDelayed(louder, 12000)
+        worker.execute {
+            disconnect()
+            if (a.sleep(after)) reach(a)
+        }
+    }
+
+    private val louder = Runnable {
+        badge.hide()
+        steps.loud()
+    }
+
+    protected open fun reach(a: Attempt) {
+        // On its way from one network to another, a phone has none for a moment.
+        val network = getSystemService(ConnectivityManager::class.java)
+        for (i in 1..if (retries > 0) 40 else 6) if (network.activeNetwork != null || !a.sleep(500)) break
         val key = saved.getString("key", "")!!
         val id = saved.getString("id", "")
         var address = saved.getString("address", "")!!
-        show { begin("PS5 につないでいます", listOf("家の中で PS5 を探す", "接続する", "映像を受け取る")) }
         var woken = false
+        var missed = 0
         val end = System.nanoTime() + 60_000_000_000L
         // On a mobile network alone there's no use in looking around at home.
         var home = canBeAtHome()
-        while (wanted && home) {
+        while (!a.over && home) {
             val c = Native.search(address, 500).map(::Found).firstOrNull { it.id == id }
                 ?: Native.search("", 2000).map(::Found).firstOrNull { it.id == id }
             if (c != null && c.address != address) {
@@ -186,56 +237,66 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
                 saved.edit().putString("address", address).apply()
             }
             if (c?.awake == true) break
-            if (c == null && !woken || System.nanoTime() > end) {
+            // It was there a moment ago, when this isn't the first try.
+            if (c == null && !woken && ++missed >= (if (retries > 0) 3 else 1) || System.nanoTime() > end) {
                 home = false
                 break
             }
             if (c != null) {
-                show { go(0, "PS5 を起こす") }
+                show(a) { go(0, getString(R.string.step_wake)) }
                 Native.wake(address, key)
                 woken = true
             }
-            Thread.sleep(1000)
+            if (!a.sleep(1000)) return
         }
-        if (!wanted) return
-        if (!home && !saved.contains("refresh")) {
-            fail("PS5 が見つかりません。電源と Wi-Fi を確かめてください。")
-            return
-        }
-        if (home && woken) Thread.sleep(2000)
+        if (a.over) return
+        if (!home && !saved.contains("refresh")) return fail(a, getString(if (woken) R.string.not_woken else R.string.not_found))
+        if (home && woken && !a.sleep(2000)) return
         val paths = if (home) null else try {
-            callFromAfar()
+            callFromAfar(a)
         } catch (e: Exception) {
-            fail(e.message ?: "PSN につながりません")
-            return
+            // Its text stays out of the log: it may quote what PSN sent.
+            Log.i("RemotePlay", "PSN: ${e.javaClass.simpleName}")
+            return fail(a, e.words(this))
         }
         far = paths
-        if (home) show { go(1) }
+        if (a.over) return disconnect()
+        if (home) show(a) { go(1) }
         began = bitRate()
         val started = Native.start(picture.holder.surface, address, key, saved.getString("session", "")!!,
-            bitRate(), thrifty(), saved.getInt("enough", 0), hardwareDecoder(), ::onEvent, paths)
-        if (started == 0L) {
-            fail("接続を始められませんでした")
-            return
-        }
+            bitRate(), thrifty(), saved.getInt("enough", 0), hardwareDecoder(), { what, detail -> onEvent(a, what, detail) }, paths)
+        if (started == 0L) return fail(a, getString(R.string.not_started))
         synchronized(lock) { player = started }
+        // Cancelled in between, nobody else knows of it yet.
+        if (a.over) disconnect()
+    }
+
+    protected fun showWayFromAfar(a: Attempt) = show(a) {
+        instead(getString(R.string.connecting_away), getString(R.string.step_not_home), AWAY.map(::getString))
     }
 
     /** The console isn't here: PSN introduces us to it, and then the two talk directly. */
-    private fun callFromAfar(): Psn.Call {
-        show {
-            instead("外から PS5 につないでいます", "家の中にはいません",
-                listOf("PSN にサインインする", "PS5 を呼び出す", "操作の道を開ける", "映像の道を開ける", "映像を受け取る"))
+    private fun callFromAfar(a: Attempt): Psn.Call {
+        showWayFromAfar(a)
+        val (token, refresh) = try {
+            Account.renew(saved.getString("refresh", "")!!)
+        } catch (_: Account.Expired) {
+            // Without it, the first screen offers to sign in again.
+            saved.edit().remove("refresh").apply()
+            throw Trouble(R.string.psn_sign_in_again)
         }
-        val (token, refresh) = Account.renew(saved.getString("refresh", "")!!)
         if (refresh != saved.getString("refresh", "")) saved.edit().putString("refresh", refresh).apply()
+        if (a.over) throw IOException("cancelled")
         val name = saved.getString("name", "")
         // Each as "number name".
         val known = saved.getString("consoles", "")!!.lines().filter { ' ' in it }.map { it.substringAfter(' ') to it.substringBefore(' ') }
             .ifEmpty { Psn.consoles(token) }
         val console = known.firstOrNull { it.first == name } ?: known.singleOrNull()
-            ?: throw IOException("PSN に、この PS5 が見つかりません")
-        return Psn.Call(this, token, console.second) { step -> show { go(1 + step.ordinal) } }
+            ?: throw Trouble(R.string.psn_unknown_console)
+        // The last call has to be over: the console takes one at a time.
+        goodbye?.join(3000)
+        if (a.over) throw IOException("cancelled")
+        return Psn.Call(this, token, console.second) { step -> show(a) { go(1 + step.ordinal) } }
     }
 
     private fun canBeAtHome(): Boolean {
@@ -261,10 +322,9 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
         if (line[4] == 0 || at - renewed < 120_000_000_000L) return
         renewed = at
         Log.i("RemotePlay", "too little data for this scene; starting again from $new")
-        steps.quiet = true
         badge.translationY = belowTouchpad()
-        badge.hold(away(), "画質を整えています…")
-        again()
+        badge.hold(away(), getString(R.string.adjusting_quality))
+        start(quietly = true)
     }
     private var renewed = 0L
 
@@ -275,45 +335,56 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
     }
 
     private fun disconnect() {
-        val old = synchronized(lock) { player.also { player = 0L } }
+        val old = synchronized(lock) {
+            player.also {
+                if (it != 0L) Native.letGo(it)  // under the lock, so that nobody takes the surface for free too early
+                player = 0L
+            }
+        }
         if (old != 0L) Native.stop(old)
-        // Its goodbye goes over the network, which the screen mustn't wait for.
-        far?.let { call -> thread(name = "psn-goodbye") { call.close() } }
+        // Its goodbye goes over the network, which the next try needn't wait for at home.
+        far?.let { call -> goodbye = thread(name = "psn-goodbye") { call.close() } }
         far = null
     }
 
     /** Called on the session's own thread, which [disconnect] waits for. */
-    private fun onEvent(what: Int, detail: String) {
+    protected fun onEvent(a: Attempt, what: Int, detail: String) {
         if (what == Native.RUMBLE) return rumble(detail.toInt())
         main.post {
+            if (a.over) return@post
             when {
-                what == Native.PLAYING -> { steps.finish(); retries = 0; showLine(); watchLine(); measure() }
-                what == Native.CONNECTED -> steps.go(if (far == null) 2 else 5)
-                what == Native.RETRY && retries++ < 12 -> {
-                    main.removeCallbacks(watch)
-                    if (!worker.isShutdown) worker.execute {
-                        disconnect()
-                        Thread.sleep(2500)
-                        connect()
-                    }
+                what == Native.PLAYING -> {
+                    main.removeCallbacks(louder)
+                    steps.finish()
+                    retries = 0
+                    playing = true
+                    send()
+                    showLine()
+                    watchLine()
+                    measure()
                 }
-                else -> fail(far?.trouble ?: detail)
+                what == Native.CONNECTED -> steps.go(if (far == null) 2 else 5)
+                // Just after the last connection the console still takes us for in use.
+                what == Native.RETRY && retries++ < 12 -> start(quietly = steps.quiet, after = 2500)
+                else -> fail(a, far?.trouble?.words(this) ?: detail)
             }
         }
     }
 
     // --- How it's connected --------------------------------------------------
 
+    protected open fun line(): IntArray? = synchronized(lock) { if (player == 0L) null else Native.line(player) }
+
     /** Only for a moment, and when there's something to say: a game needs its whole picture. */
     private fun showLine() {
-        val line = synchronized(lock) { if (player == 0L) null else Native.line(player) } ?: return
+        val line = line() ?: return
         // In the middle at the top, or below the touchpad while that's drawn there.
         if (panel.visibility == View.VISIBLE) return
         badge.translationY = belowTouchpad()
         badge.show(away(), narrow(line))
     }
 
-    private fun away(): Boolean {
+    protected open fun away(): Boolean {
         if (far != null) return true
         val manager = getSystemService(ConnectivityManager::class.java)
         val now = manager.getNetworkCapabilities(manager.activeNetwork) ?: return false
@@ -331,11 +402,13 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
     private var latest = 0  // and in this one
     private var measuring = false
 
-    private fun showPanel() {
-        badge.animate().cancel()
-        badge.alpha = 0f
+    /** [grab] when a controller or a remote control asks for it, which then moves on it instead of playing. */
+    private fun showPanel(grab: Boolean = false) {
+        if (!playing) return
+        badge.hide()
+        if (grab) releaseAll()
         panel.translationY = belowTouchpad()
-        panel.show(bitRate())
+        panel.show(saved.getInt("kbps", 15000), grab)
         measure()
     }
 
@@ -362,7 +435,7 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
     /** Once a second, as long as somebody looks. */
     private val ticking = object : Runnable {
         override fun run() {
-            val line = synchronized(lock) { if (player == 0L) null else Native.line(player) }
+            val line = line()
             if (line == null || panel.visibility != View.VISIBLE && meter.visibility != View.VISIBLE) {
                 measuring = false
                 if (line == null) panel.hide()
@@ -375,7 +448,7 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
             before = line[2]
             beforeAt = at
             panel.tell(away(), narrow(line), now, total)
-            if (now >= 0) meter.text = "${LinePanel.speed(now)} ・ ${LinePanel.amount(total)}"
+            if (now >= 0) meter.text = getString(R.string.line_state, LinePanel.speed(now), LinePanel.amount(total))
             main.postDelayed(this, 1000)
         }
     }
@@ -384,32 +457,34 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
     private fun change(q: Quality) {
         val old = saved.getInt("kbps", 15000)
         if (q.kbps == old) return
+        val held = bitRate()
         saved.edit().putInt("kbps", q.kbps).apply()
         panel.mark(q.kbps)
+        // On a mobile network both can come to the same.
+        if (bitRate() == held) return
         // The least needs fewer pictures and smaller packets as well, which only a new start brings.
         // As they are they'd never fit, and hardly any would arrive.
         if (q.kbps < old && q !== qualities[0]) {
             synchronized(lock) { if (player != 0L) Native.limit(player, bitRate()) }
         } else {
-            // The last picture stays where it is meanwhile.
             panel.hide()
-            steps.quiet = true
             badge.translationY = belowTouchpad()
-            badge.hold(away(), "画質を切り替えています…")
-            again()
+            badge.hold(away(), getString(R.string.changing_quality))
+            retries = 0
+            start(quietly = true)
         }
     }
 
     private var wasNarrow = false
     private val watch = object : Runnable {
         override fun run() {
-            val line = synchronized(lock) { if (player == 0L) null else Native.line(player) } ?: return
+            val line = line() ?: return
             val now = narrow(line)
             if (now != wasNarrow) showLine()
             wasNarrow = now
             total(line)
-            learn(line)
             main.postDelayed(this, 2000)
+            learn(line)  // last: a new start takes this off again
         }
     }
 
@@ -429,7 +504,8 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
 
     private fun send() = synchronized(lock) {
         Pad.merge(held, touched, both)
-        if (player != 0L) Native.setPad(player, both.buttons or hat, both.l2, both.r2, both.sticks, both.fingers)
+        // What's pressed before there's a picture would all be played back once there is.
+        if (playing && player != 0L) Native.setPad(player, both.buttons or hat, both.l2, both.r2, both.sticks, both.fingers)
     }
 
     /** With a controller in hand, the buttons on the screen only get in the way. */
@@ -437,9 +513,6 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
         controller = device
         showControls(false)
     }
-
-    private fun hasController() =
-        InputDevice.getDeviceIds().any { id -> InputDevice.getDevice(id)?.let { isController(it.sources) } == true }
 
     private fun showControls(wanted: Boolean) {
         val show = wanted && packageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)
@@ -508,16 +581,24 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
         return true
     }
 
-    private fun isController(source: Int) =
-        source and InputDevice.SOURCE_GAMEPAD == InputDevice.SOURCE_GAMEPAD ||
-            source and InputDevice.SOURCE_JOYSTICK == InputDevice.SOURCE_JOYSTICK
-
+    /** Without a finger to touch the screen with, the panel and the steps are for the controller, too. */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (steps.failed && event.keyCode != KeyEvent.KEYCODE_BACK) return super.dispatchKeyEvent(event)
         val button = BUTTONS[event.keyCode]
-        if (button == null || !isController(event.source) && !(event.device?.sources?.let(::isController) ?: false)) {
-            if (event.keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) leave("")
-            return if (event.keyCode == KeyEvent.KEYCODE_BACK) true else super.dispatchKeyEvent(event)
+        val byController = isController(event.source) || event.device?.sources?.let(::isController) == true
+        val up = event.action == KeyEvent.ACTION_UP
+        if (event.keyCode == KeyEvent.KEYCODE_BACK ||
+            event.keyCode == KeyEvent.KEYCODE_BUTTON_B && (panel.grabbed || steps.failed || steps.connecting)) {
+            if (up && !event.isCanceled) if (panel.grabbed) panel.hide() else finish()
+            return true
+        }
+        if (panel.grabbed) panel.stay()
+        if (panel.grabbed || steps.failed) return super.dispatchKeyEvent(event)
+        if (button == null || !byController) {
+            if (!byController && event.keyCode in OPENS_PANEL && playing) {
+                if (up) showPanel(grab = true)
+                return true
+            }
+            return super.dispatchKeyEvent(event)
         }
         useController(event.device)
         val down = event.action == KeyEvent.ACTION_DOWN
@@ -528,8 +609,12 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
             R2 -> if (event.device?.let { hasTrigger(it) } != true) held.r2 = if (down) 255 else 0
             else -> held.buttons = if (down) held.buttons or button else held.buttons and button.inv()
         }
+        if (playing && held.buttons and PANEL == PANEL) {
+            showPanel(grab = true)
+            return true
+        }
         send()
-        if (held.buttons and LEAVE == LEAVE) leave("")
+        if (held.buttons and LEAVE == LEAVE) finish()
         return true
     }
 
@@ -537,7 +622,7 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
         d.getMotionRange(MotionEvent.AXIS_LTRIGGER) != null || d.getMotionRange(MotionEvent.AXIS_BRAKE) != null
 
     override fun dispatchGenericMotionEvent(e: MotionEvent): Boolean {
-        if (steps.failed || e.source and InputDevice.SOURCE_JOYSTICK != InputDevice.SOURCE_JOYSTICK || e.action != MotionEvent.ACTION_MOVE)
+        if (steps.failed || panel.grabbed || e.source and InputDevice.SOURCE_JOYSTICK != InputDevice.SOURCE_JOYSTICK || e.action != MotionEvent.ACTION_MOVE)
             return super.dispatchGenericMotionEvent(e)
         // Resting sticks still send a little: only a real push counts as using it.
         if (AXES.any { abs(e.getAxisValue(it)) > .4f }) useController(e.device)
@@ -559,12 +644,29 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
         return true
     }
 
-    private companion object {
-        const val L2 = -1
-        const val R2 = -2
-        const val LEAVE = Pad.L1 or Pad.R1 or Pad.OPTIONS
-        val AXES = intArrayOf(MotionEvent.AXIS_X, MotionEvent.AXIS_Y, MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ)
-        val BUTTONS = mapOf(
+    companion object {
+        fun hasController() =
+            InputDevice.getDeviceIds().any { id -> InputDevice.getDevice(id)?.let { isController(it.sources) } == true }
+
+        private fun isController(source: Int) =
+            source and InputDevice.SOURCE_GAMEPAD == InputDevice.SOURCE_GAMEPAD ||
+                source and InputDevice.SOURCE_JOYSTICK == InputDevice.SOURCE_JOYSTICK
+
+        private const val L2 = -1
+        private const val R2 = -2
+        private const val LEAVE = Pad.L1 or Pad.R1 or Pad.OPTIONS
+        private const val PANEL = Pad.L1 or Pad.R1 or Pad.CREATE
+        /** On a remote control, which has nothing to do in a game. */
+        private val OPENS_PANEL = setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_MENU)
+        private val AWAY = listOf(R.string.step_sign_in, R.string.step_call, R.string.step_control_path, R.string.step_stream_path, R.string.step_picture)
+        /**
+         * Everything slow happens here, one thing after another. There's one for all: opened again right
+         * away, the game has to wait for the last connection to end.
+         */
+        private val worker: ExecutorService = Executors.newSingleThreadExecutor()
+        @Volatile private var goodbye: Thread? = null
+        private val AXES = intArrayOf(MotionEvent.AXIS_X, MotionEvent.AXIS_Y, MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ)
+        private val BUTTONS = mapOf(
             KeyEvent.KEYCODE_BUTTON_A to Pad.CROSS, KeyEvent.KEYCODE_BUTTON_B to Pad.CIRCLE,
             KeyEvent.KEYCODE_BUTTON_X to Pad.SQUARE, KeyEvent.KEYCODE_BUTTON_Y to Pad.TRIANGLE,
             KeyEvent.KEYCODE_DPAD_LEFT to Pad.LEFT, KeyEvent.KEYCODE_DPAD_RIGHT to Pad.RIGHT,

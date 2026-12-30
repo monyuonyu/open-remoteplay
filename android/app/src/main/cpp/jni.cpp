@@ -13,6 +13,7 @@
 #include "log.h"
 #include "rp/discovery.h"
 #include "rp/far_path.h"
+#include "rp/language.h"
 #include "rp/session.h"
 #include "video.h"
 
@@ -45,26 +46,35 @@ struct Player : SessionListener {
           session(std::move(address), std::move(c), s, *this, std::move(paths)) {
         const auto type = env->GetObjectClass(listener);
         onEvent = env->GetMethodID(type, "onEvent", "(ILjava/lang/String;)V");
-        session.start();
+    }
+    // The surface is about to go. The rest can take longer than the screen may wait.
+    void letGo() {
+        const std::lock_guard lock(screen);
+        gone = true;
+        video.reset();
     }
     void close(JNIEnv* env) {
         session.stop();
-        video.reset();
+        letGo();
         audio.reset();
         ANativeWindow_release(window);
         env->DeleteGlobalRef(callback);
     }
     void tell(int what, const std::string& detail) {
         JNIEnv* env = nullptr;
-        if (javaVm->AttachCurrentThread(&env, nullptr) != JNI_OK) return;
+        if (!onEvent || javaVm->AttachCurrentThread(&env, nullptr) != JNI_OK) return;
         env->CallVoidMethod(callback, onEvent, what, javaText(env, detail));
         if (env->ExceptionCheck()) env->ExceptionClear();
         javaVm->DetachCurrentThread();
     }
     void onVideoFormat(unsigned w, unsigned h, const Bytes& headers) override {
-        video.reset();
-        video = std::make_unique<VideoOutput>(window, decoder, settings.codec, w, h, settings.fps);
-        video->setHeaders(headers);
+        {
+            const std::lock_guard lock(screen);
+            if (gone) return;
+            video.reset();
+            video = std::make_unique<VideoOutput>(window, decoder, settings.codec, w, h, settings.fps);
+            video->setHeaders(headers);
+        }
         tell(0, {});
     }
     bool onVideoFrame(const VideoFrame& f) override {
@@ -80,7 +90,8 @@ struct Player : SessionListener {
             last = s;
             largest = 0;
         }
-        return video && video->submit(f);
+        const std::lock_guard lock(screen);
+        return gone || (video && video->submit(f));
     }
     void onAudioFormat(const AudioFormat& f) override { audio = std::make_unique<AudioOutput>(f); }
     void onAudioPacket(const uint8_t* p, size_t n) override { if (audio) audio->submit(p, n); }
@@ -93,11 +104,13 @@ struct Player : SessionListener {
     }
 
     jobject callback;
-    jmethodID onEvent;
+    jmethodID onEvent = nullptr;
+    std::mutex screen;  // for the next two
+    bool gone = false;
     ANativeWindow* window;
     StreamSettings settings;
     std::string decoder;
-    std::unique_ptr<VideoOutput> video;
+    std::unique_ptr<VideoOutput> video;  // after `gone`
     std::chrono::steady_clock::time_point told = std::chrono::steady_clock::now();
     Statistics last;
     size_t largest = 0;
@@ -132,7 +145,7 @@ struct JavaPaths : PathOpener {
         return withJava([&](JNIEnv* env) -> std::optional<std::intptr_t> {
             const auto socket = env->CallLongMethod(paths, method);
             if (env->ExceptionCheck()) {
-                env->ExceptionDescribe();
+                // Not described in the log: it may quote what PSN sent. The Kotlin side keeps it.
                 env->ExceptionClear();
                 return std::nullopt;
             }
@@ -202,6 +215,17 @@ std::string hex(const std::array<uint8_t, N>& a) {
     return text::toHex({reinterpret_cast<const char*>(a.data()), N});
 }
 
+// An exception that got out to Java would end the app.
+template <typename F, typename T>
+T guarded(T otherwise, F f) {
+    try {
+        return f();
+    } catch (const std::exception& e) {
+        RP_LOG("%s", e.what());
+        return otherwise;
+    }
+}
+
 }  // namespace
 
 #define NATIVE(type, name) extern "C" JNIEXPORT type JNICALL Java_org_helloidea_openremoteplay_Native_##name
@@ -211,12 +235,18 @@ extern "C" JNIEXPORT jint JNI_OnLoad(JavaVM* vm, void*) {
     return JNI_VERSION_1_6;
 }
 
+NATIVE(void, speak)(JNIEnv*, jobject, jboolean japanese) {
+    setLanguage(japanese ? Language::Japanese : Language::English);
+}
+
 // Each console as "address\nstate\nid\nname".
 NATIVE(jobjectArray, search)(JNIEnv* env, jobject, jstring address, jint ms) {
     SearchOptions o;
     if (const auto a = native(env, address); !a.empty()) o.targets = {a};
     o.timeout = std::chrono::milliseconds(ms);
-    const auto found = search(o);
+    auto found = guarded(std::vector<Console>{}, [&] { return search(o); });
+    // PS4s answer, too, but can't be played on yet.
+    found.erase(std::remove_if(found.begin(), found.end(), [](const Console& c) { return c.model != Model::PS5; }), found.end());
     const auto out = env->NewObjectArray(static_cast<jsize>(found.size()), env->FindClass("java/lang/String"), nullptr);
     for (size_t i = 0; i < found.size(); ++i) {
         const auto& c = found[i];
@@ -227,7 +257,7 @@ NATIVE(jobjectArray, search)(JNIEnv* env, jobject, jstring address, jint ms) {
 }
 
 NATIVE(void, wake)(JNIEnv* env, jobject, jstring address, jstring key) {
-    wake(Model::PS5, native(env, address), native(env, key));
+    guarded(false, [&] { return wake(Model::PS5, native(env, address), native(env, key)); });
 }
 
 // "ok\nregist key\nsession key\nmac", or what went wrong.
@@ -235,7 +265,9 @@ NATIVE(jstring, register)(JNIEnv* env, jobject, jstring address, jbyteArray acco
     AccountId id{};
     if (env->GetArrayLength(account) != static_cast<jsize>(id.size())) return javaText(env, "account");
     env->GetByteArrayRegion(account, 0, static_cast<jsize>(id.size()), reinterpret_cast<jbyte*>(id.data()));
-    const auto r = registerWith(native(env, address), id, native(env, pin));
+    RegisterResult failed;
+    failed.error = RegisterError::ConnectionLost;
+    const auto r = guarded(failed, [&] { return registerWith(native(env, address), id, native(env, pin)); });
     if (r.error != RegisterError::None) return javaText(env, describe(r.error));
     return javaText(env, "ok\n" + r.credentials.registKey + "\n" + hex(r.credentials.sessionKey) + "\n" +
                              hex(r.credentials.mac));
@@ -246,7 +278,11 @@ NATIVE(jlong, start)(JNIEnv* env, jobject, jobject surface, jstring address, jst
     Credentials c;
     c.registKey = native(env, key);
     ANativeWindow* const window = ANativeWindow_fromSurface(env, surface);
-    if (!window || !fill(c.sessionKey, native(env, session))) return 0;
+    if (!window) return 0;
+    if (!fill(c.sessionKey, native(env, session))) {
+        ANativeWindow_release(window);
+        return 0;
+    }
     StreamSettings s;
     s.codec = Codec::Hevc;
     s.limit(static_cast<unsigned>(kbps));
@@ -255,9 +291,12 @@ NATIVE(jlong, start)(JNIEnv* env, jobject, jobject surface, jstring address, jst
         s.bitrateKbps = static_cast<unsigned>(thrifty);
         s.enoughKbps = static_cast<unsigned>(enough);
     }
-    return reinterpret_cast<jlong>(new Player(env, listener, window, native(env, address), c, s,
-                                              native(env, decoder),
-                                              paths ? std::make_shared<JavaPaths>(env, paths) : nullptr));
+    return guarded(jlong{0}, [&] {
+        auto* const player = new Player(env, listener, window, native(env, address), c, s, native(env, decoder),
+                            paths ? std::make_shared<JavaPaths>(env, paths) : nullptr);
+        player->session.start();
+        return reinterpret_cast<jlong>(player);
+    });
 }
 
 NATIVE(jlong, openSocket)(JNIEnv*, jobject) {
@@ -304,6 +343,8 @@ NATIVE(jintArray, line)(JNIEnv* env, jobject, jlong player) {
     env->SetIntArrayRegion(out, 0, 5, values);
     return out;
 }
+
+NATIVE(void, letGo)(JNIEnv*, jobject, jlong player) { reinterpret_cast<Player*>(player)->letGo(); }
 
 NATIVE(void, stop)(JNIEnv* env, jobject, jlong player) {
     auto* const p = reinterpret_cast<Player*>(player);

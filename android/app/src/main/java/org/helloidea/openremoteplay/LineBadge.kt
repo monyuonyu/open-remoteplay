@@ -27,7 +27,9 @@ class LineBadge(context: Context) : View(context) {
     }
 
     fun show(away: Boolean, narrow: Boolean) =
-        put(away, narrow, (if (away) "外から" else "家の中") + if (narrow) "・回線が混んでいるので画質を下げています" else "", 3000)
+        put(away, narrow, context.getString(if (away) R.string.from_away else R.string.at_home).let {
+            if (narrow) context.getString(R.string.line_lowered, it) else it
+        }, 3000)
 
     /** Stays until the next one. */
     fun hold(away: Boolean, words: String) = put(away, false, words, 0)
@@ -43,6 +45,11 @@ class LineBadge(context: Context) : View(context) {
         animate().cancel()
         alpha = 1f
         if (ms > 0) animate().alpha(0f).setStartDelay(ms).setDuration(600).start()
+    }
+
+    fun hide() {
+        animate().cancel()
+        alpha = 0f
     }
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) =

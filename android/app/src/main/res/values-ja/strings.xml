@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="language">ja</string>
+
+    <string name="play">遊ぶ</string>
+    <string name="play_console">%1$s で遊ぶ</string>
+    <string name="state_looking">確かめています…</string>
+    <string name="state_on">起動中</string>
+    <string name="state_resting">スタンバイ・遊ぶと起こします</string>
+    <string name="state_missing">家の中に見つかりません</string>
+    <string name="state_away">家の中にいません・遊ぶと外からつなぎます</string>
+
+    <string name="quality">画質</string>
+    <string name="quality_least">最小</string>
+    <string name="quality_saver">節約</string>
+    <string name="quality_standard">標準</string>
+    <string name="quality_high">高画質</string>
+    <string name="quality_least_detail">遊べるぎりぎりまで、自動で減らし続けます</string>
+    <string name="quality_saver_detail">8 Mbps まで</string>
+    <string name="quality_standard_detail">15 Mbps まで</string>
+    <string name="quality_high_detail">30 Mbps まで。家の中向き</string>
+    <string name="play_away">外でも遊べるようにする</string>
+    <string name="set_up_again">PS5 を登録し直す</string>
+    <string name="controller_hint">コントローラーで、遊んでいる間に\nL1＋R1＋CREATE で画質を変える\nL1＋R1＋OPTIONS で終わる</string>
+
+    <string name="welcome">PS5 を、この画面で。</string>
+    <string name="welcome_detail">はじめに、家の PS5 を登録します。PS5 の電源を入れて、同じ Wi-Fi につないでください。</string>
+    <string name="set_up">PS5 を登録する</string>
+
+    <string name="sign_in_title">PSN にサインイン</string>
+    <string name="sign_in_steps">1. ソニーのページを開いて、サインインします。\n2. 「redirect」とだけ出たら、上の ✓ を押します。\n\n✓ が無いときは、そのページの URL を全部コピーして戻ってください。続きは自動で進みます。</string>
+    <string name="sign_in_privacy">パスワードはこのアプリには渡りません。アカウントの番号と、外から PS5 を呼ぶための鍵を、この端末の中だけに残します。</string>
+    <string name="sign_in_open">ソニーのページを開く</string>
+    <string name="sign_in_done">open-remoteplay で続ける</string>
+    <string name="sign_in_field">URL、またはアカウントの番号</string>
+    <string name="sign_in_number">テレビなど、ブラウザが無いときは、アカウント番号を入れてください。登録済みのスマホの open-remoteplay の「PSN のアカウント番号」で見られます。</string>
+    <string name="account_number">PSN のアカウント番号</string>
+    <string name="account_number_detail">Fire TV 版を登録するときに使います</string>
+    <string name="copy">コピーする</string>
+    <string name="copied">コピーしました</string>
+    <string name="go_on">続ける</string>
+    <string name="cancel">やめる</string>
+    <string name="another_account">別の PSN アカウントを使う</string>
+    <string name="no_browser">ブラウザがありません。アカウントの番号を入れてください</string>
+    <string name="not_that_page">サインイン後のページの URL ではないようです</string>
+    <string name="nothing_to_paste">先に URL をコピーするか、入れてください</string>
+    <string name="checking">確かめています…</string>
+    <string name="can_play_away">外でも遊べるようになりました</string>
+
+    <string name="pick_title">登録する PS5</string>
+    <string name="searching">PS5 を探しています…</string>
+    <string name="search_again">もう一度探す</string>
+    <string name="none_found">PS5 が見つかりません。電源と Wi-Fi を確かめてください</string>
+    <string name="console_and_state">%1$s・%2$s</string>
+    <string name="state_resting_short">スタンバイ</string>
+
+    <string name="pin_title">PS5 に出ている8桁の番号</string>
+    <string name="pin_detail">%1$s の 設定 → システム → リモートプレイ → 機器をペアリング を開いてください。</string>
+    <string name="pin_field">12345678</string>
+    <string name="pin_go">登録する</string>
+    <string name="registering">登録しています…</string>
+    <string name="registered">%1$s を登録しました</string>
+    <string name="went_wrong">うまくいきませんでした。もう一度試してください</string>
+
+    <string name="connecting">PS5 につないでいます</string>
+    <string name="reconnecting">つなぎ直しています</string>
+    <string name="connecting_away">外から PS5 につないでいます</string>
+    <string name="step_find">家の中で PS5 を探す</string>
+    <string name="step_wake">PS5 を起こす</string>
+    <string name="step_connect">接続する</string>
+    <string name="step_picture">映像を受け取る</string>
+    <string name="step_not_home">家の中にはいません</string>
+    <string name="step_sign_in">PSN にサインインする</string>
+    <string name="step_call">PS5 を呼び出す</string>
+    <string name="step_control_path">操作の道を開ける</string>
+    <string name="step_stream_path">映像の道を開ける</string>
+    <string name="mark_waiting">これから</string>
+    <string name="mark_now">進行中</string>
+    <string name="mark_done">できた</string>
+    <string name="mark_skipped">とばした</string>
+    <string name="mark_failed">できなかった</string>
+    <string name="again">もう一度</string>
+    <string name="back">戻る</string>
+    <string name="not_found">PS5 が見つかりません。電源と Wi-Fi を確かめてください。</string>
+    <string name="not_woken">PS5 が起きませんでした。電源を入れてください。省電力の設定で、ネットワーク経由の電源オンも許してください。</string>
+    <string name="not_started">接続を始められませんでした</string>
+
+    <string name="at_home">家の中</string>
+    <string name="from_away">外から</string>
+    <string name="line_state">%1$s・%2$s</string>
+    <string name="line_good">良好</string>
+    <string name="line_busy">混んでいます</string>
+    <string name="line_lowered">%1$s・回線が混んでいるので画質を下げています</string>
+    <string name="line_use">%1$s ・ 今回 %2$s</string>
+    <string name="line_total">今回 %1$s</string>
+    <string name="always_show">通信量をいつも小さく出す</string>
+    <string name="changing_quality">画質を切り替えています…</string>
+    <string name="adjusting_quality">画質を整えています…</string>
+    <string name="hide">隠す</string>
+    <string name="stop_playing">遊ぶのを終わる</string>
+    <string name="touchpad">タッチパッド（なぞる・2回たたいて押す）</string>
+
+    <string name="psn_unreachable">PSN につながりません。通信を確かめてください</string>
+    <string name="psn_refused">PSN に断られました（%1$d）</string>
+    <string name="psn_sign_in_again">PSN のサインインの期限が切れました。戻って「外でも遊べるようにする」から、もう一度サインインしてください</string>
+    <string name="sony_refused">ソニー側で断られました（%1$d）。サインインからやり直してください</string>
+    <string name="psn_unknown_console">PSN に、この PS5 が見つかりません</string>
+    <string name="psn_notices_closed">PSN との通信が切れました。もう一度試してください</string>
+    <string name="psn_no_answer">PS5 が呼び出しに答えません。ほかの機器で遊んでいないか確かめてください</string>
+    <string name="psn_no_address">PS5 の番地が分かりません</string>
+    <string name="psn_no_stream">PS5 が映像の道を開けてくれません</string>
+    <string name="psn_no_path">この回線からは PS5 に直接つながりません。別の回線か、家への VPN を試してください</string>
+    <string name="psn_path_closed">PS5 への道が閉じました</string>
+    <string name="psn_not_accepted">PS5 が道を認めません</string>
+</resources>
