@@ -552,6 +552,7 @@ private:
             pads.swap(pads_);
             stats_.packets = takion_.packets();
             stats_.packetsLost = takion_.packetsLost();
+            stats_.roundTripMs = takion_.roundTrip();
             shared_ = stats_;
         }
         for (const auto& p : pads) pad_.set(p);

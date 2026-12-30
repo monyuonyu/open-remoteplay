@@ -46,6 +46,8 @@ public:
 
     uint64_t packets() const { return packets_; }
     uint64_t packetsLost() const { return packetsLost_; }
+    // How long the console's last answer took, in ms; it grows as soon as packets queue up on the way.
+    double roundTrip() const { return roundTrip_; }
     uint64_t rejected() const { return rejected_; }
 
 private:
@@ -71,6 +73,7 @@ private:
     Bytes cookie_;
     Clock::time_point handshakeSent_{};
     unsigned handshakeTries_ = 0;
+    double roundTrip_ = 0;
     std::deque<Sent> unacknowledged_;
     std::map<uint32_t, Bytes> early_;  // messages that arrived before their turn
     std::vector<Bytes> beforeSecure_;

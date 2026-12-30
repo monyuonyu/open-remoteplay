@@ -1,7 +1,8 @@
 // Streams for a while and writes the video as it came: rp-capture ADDRESS
 // SECONDS OUTPUT [h264|hevc] [height] [fps] [tap]. Reads the keys as two lines of
 // standard input: the registration key and the session key, in hexadecimal. With DROP=N in
-// the environment, one packet in N is thrown away; KBPS=N sets the bit rate to ask for.
+// the environment, one packet in N is thrown away; KBPS=N sets the bit rate to ask for, and
+// EACH_SECOND=1 says how every second went.
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -19,6 +20,11 @@ struct Capture : SessionListener {
     std::atomic<bool> ended{false};
     std::atomic<uint64_t> audio{0};
     std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
+    bool quiet = std::getenv("EACH_SECOND") != nullptr;
+    std::chrono::steady_clock::time_point lastFrame;
+    std::atomic<unsigned> frames{0};
+    std::atomic<uint64_t> bytes{0};
+    std::atomic<double> gap{0}, gather{0};  // ms
     void say(const std::string& s) {
         const auto t = std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
         std::fprintf(stderr, "%7.3f %s\n", t, s.c_str());
@@ -29,7 +35,13 @@ struct Capture : SessionListener {
         write(headers.data(), headers.size());
     }
     bool onVideoFrame(const VideoFrame& f) override {
-        if (f.keyframe) say("キーフレーム " + std::to_string(f.size) + " バイト");
+        const auto now = std::chrono::steady_clock::now();
+        const auto ms = [](auto d) { return std::chrono::duration<double, std::milli>(d).count(); };
+        if (frames++) gap = std::max(gap.load(), ms(now - lastFrame));
+        lastFrame = now;
+        bytes += f.size;
+        gather = gather + ms(now - f.firstPacket);
+        if (f.keyframe && !quiet) say("キーフレーム " + std::to_string(f.size) + " バイト");
         write(f.data, f.size);
         return true;
     }
@@ -65,8 +77,26 @@ int main(int argc, char** argv) {
     Capture capture(argv[3]);
     Session session(argv[1], c, s, capture);
     session.start();
+    Statistics before;
+    unsigned shown = 0;
+    uint64_t bytes = 0;
     for (int i = 0; i < std::atoi(argv[2]) * 10 && !capture.ended; ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        if (capture.quiet && i % 10 == 9) {
+            const auto now = session.statistics();
+            const unsigned n = capture.frames - shown;
+            const uint64_t b = capture.bytes - bytes;
+            char line[300];
+            std::snprintf(line, sizeof line,
+                          "%2u コマ %5.2f Mbps  組み立て %5.1f ms  間隔の最大 %4.0f ms  欠け %llu 飛ばし %llu キー %llu  往復 %.0f ms",
+                          n, double(b) * 8e-6, n ? capture.gather.exchange(0) / n : 0, capture.gap.exchange(0),
+                          (unsigned long long)(now.lost - before.lost), (unsigned long long)(now.skipped - before.skipped),
+                          (unsigned long long)(now.keyframes - before.keyframes), now.roundTripMs);
+            capture.say(line);
+            shown += n;
+            bytes += b;
+            before = now;
+        }
         // A tap on the down button halfway through, to see input arrive.
         if (argc > 7 && std::string(argv[7]) == "tap" && i == std::atoi(argv[2]) * 5) {
             PadState pad;

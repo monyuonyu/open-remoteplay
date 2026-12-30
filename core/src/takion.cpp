@@ -216,8 +216,12 @@ void Takion::receiveControl(const uint8_t* p, size_t size, Clock::time_point now
         case DataAck:
             if (bodySize < 12) return;
             while (!unacknowledged_.empty() &&
-                   distance(unacknowledged_.front().sequence, get32(body)) <= 0)
+                   distance(unacknowledged_.front().sequence, get32(body)) <= 0) {
+                // With several tries there's no telling which one this answers.
+                if (const auto& s = unacknowledged_.front(); s.tries == 1)
+                    roundTrip_ = std::chrono::duration<double, std::milli>(now - s.at).count();
                 unacknowledged_.pop_front();
+            }
             break;
         default: break;
     }

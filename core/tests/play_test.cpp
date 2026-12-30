@@ -233,6 +233,12 @@ static void protocol() {
     client.tick(t);
     CHECK(toConsole.empty());
 
+    // Its answer took 500 ms after a second try, which says nothing; a first try does
+    CHECK(client.roundTrip() == 0);
+    client.sendMessage(1, {8}, t - milliseconds(40));
+    exchange();
+    CHECK(client.roundTrip() == 40);
+
     // Video, past the point where positions no longer fit in 32 bits
     console.position = 0;
     uint16_t sequence = 0;
