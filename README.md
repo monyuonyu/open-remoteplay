@@ -16,7 +16,7 @@ It also runs on **Fire TV Sticks with Vega OS**, where Android apps don't: that'
 
 ## Get it
 
-Everything is on the [releases page](https://github.com/monyuonyu/open-remoteplay/releases).
+The first version is being prepared, and will be on the [releases page](https://github.com/monyuonyu/open-remoteplay/releases).
 This is an early version. What has and hasn't been tried:
 
 | For | File | Tried on real devices | From away |
