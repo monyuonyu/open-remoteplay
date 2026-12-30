@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.hardware.input.InputManager
+import android.net.ConnectivityManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -139,12 +140,18 @@ class PlayActivity : Activity(), SurfaceHolder.Callback {
         if (woken) Thread.sleep(2000)
         say("接続しています…")
         val started = Native.start(picture.holder.surface, address, key, saved.getString("session", "")!!,
-            saved.getInt("kbps", 15000), hardwareDecoder(), ::onEvent)
+            bitRate(), hardwareDecoder(), ::onEvent)
         if (started == 0L) {
             leave("接続を始められませんでした")
             return
         }
         synchronized(lock) { player = started }
+    }
+
+    /** A mobile network rarely holds more, and slowing down takes the console a few seconds. */
+    private fun bitRate(): Int {
+        val wanted = saved.getInt("kbps", 15000)
+        return if (getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered) min(wanted, 8000) else wanted
     }
 
     private fun disconnect() {
