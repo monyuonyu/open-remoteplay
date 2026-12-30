@@ -116,6 +116,55 @@ Buttons are sent as changes, and sticks as positions.
   losing "released" would leave the button held down.
 - **Sticks** are sent as soon as they move, and five times a second when they don't.
 
+## 6. Connecting from away
+
+A router at home turns away whatever comes unasked. So Sony's servers (PSN) introduce the two sides, and
+**both send to each other at the same time**: a router lets in answers from an address that something was
+sent to before. After the introduction, pictures and input go directly, not through Sony.
+
+```mermaid
+sequenceDiagram
+    participant C as App
+    participant S as PSN
+    participant P as PS5
+    C->>S: Make a room, and call my PS5
+    S->>P: You're wanted
+    P-->>S: Here I am, at these addresses
+    S-->>C: The console's addresses
+    C->>S: Here are mine
+    S-->>P: The app's addresses
+    par at the same time
+        C->>P: Knock
+    and
+        P->>C: Knock
+    end
+    C->>P: Register, and open the control connection (first path)
+    Note over C,P: The same once more, for the pictures (second path)
+    P-->>C: Pictures and sound
+```
+
+What's different from home:
+
+| | At home | From away |
+|---|---|---|
+| Finding it | asking it directly | having PSN call it |
+| Registering | once, with a number of eight digits | every time, with random numbers passed on by PSN instead |
+| Control connection | TCP | numbered packets over UDP, sent again when lost |
+| Before the pictures | nothing | saying "switching to the stream", and waiting for the answer |
+
+🔬 Where we got stuck, each time until it was put right:
+
+- Signing in has to include a number for the device (`duid`). Without it, PSN's notifications turned us away.
+- Announcing the path takes the console's address **and which of our own it will be talking to**. With that
+  left empty the console accepts the path, but never says a word on it.
+- The console repeats its offers. Taking an old one for that of the second path, we knocked in vain.
+- Leaving without a goodbye kept the console "in use" for about three minutes.
+
+We've only done this from inside the home so far, not from another network. If both routers use a new port
+for everybody they talk to, this way shouldn't work.
+
+The steps in detail are in the [design notes](../01-from-anywhere.md) (in Japanese).
+
 ## What we measured
 
 🔬 **The console sends each picture at a steady rate**, set by the bit rate you ask for. This is how long
@@ -138,6 +187,23 @@ the list before decoding kept it at 60 fps with one packet in twelve thrown away
 
 🔬 **The decoder takes about a quarter of a second to start.** Starting it before connecting saves the
 first pictures.
+
+🔬 **On a narrow line, honest reports make things worse.** Five times a second the app tells the console how many
+packets got lost. The console then makes the pictures smaller, but adds spare data to make up for losses.
+That helps against radio noise and floods a line that's already full: on one of 2 Mbps, what came grew from
+about 2 to 13.5 Mbps, and the picture stopped.
+
+| Share reported as lost | What the console allows itself |
+|---|---|
+| up to about 3% | much the same |
+| more | about a fifth less every second |
+
+So we watch for answers that take longer, the first sign of packets queueing up, and report a tenth as lost
+before any are. The console only lowers the quality, and the same line kept about 60 fps
+([line_watch.cpp](../../core/src/line_watch.cpp); measured in a calm scene).
+
+🔬 **Below about 2 Mbps the console leaves out whole pictures**, at lower resolutions too. What saved the most
+data was asking for half as many pictures.
 
 ## Further reading
 
