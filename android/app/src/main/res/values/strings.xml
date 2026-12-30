@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">open-remoteplay</string>
+    <!-- Which of core/include/rp/language.h goes with these strings. -->
+    <string name="language">en</string>
+
+    <string name="play">Play</string>
+    <string name="play_console">Play on %1$s</string>
+    <string name="state_looking">Looking…</string>
+    <string name="state_on">On</string>
+    <string name="state_resting">Resting · playing wakes it</string>
+    <string name="state_missing">Not found at home</string>
+    <string name="state_away">Not at home · playing connects from away</string>
+
+    <string name="quality">Quality</string>
+    <string name="quality_least">Least</string>
+    <string name="quality_saver">Saver</string>
+    <string name="quality_standard">Standard</string>
+    <string name="quality_high">High</string>
+    <string name="quality_least_detail">Keeps finding the least data that still plays</string>
+    <string name="quality_saver_detail">Up to 8 Mbps</string>
+    <string name="quality_standard_detail">Up to 15 Mbps</string>
+    <string name="quality_high_detail">Up to 30 Mbps, for playing at home</string>
+    <string name="play_away">Play away from home, too</string>
+    <string name="set_up_again">Set up again</string>
+    <string name="controller_hint">While playing, with a controller:\nL1 + R1 + CREATE for the quality\nL1 + R1 + OPTIONS to stop</string>
+
+    <string name="welcome">Your PS5, on this screen.</string>
+    <string name="welcome_detail">First, set up the PS5 at home. Turn it on, and connect it to the same Wi-Fi as this device.</string>
+    <string name="set_up">Set up a PS5</string>
+
+    <string name="sign_in_title">Sign in to PSN</string>
+    <string name="sign_in_steps">1. Open Sony\'s page and sign in.\n2. When it only says “redirect”, press ✓ at the top.\n\nNo ✓ there? Copy the whole address of that page and come back: the rest goes by itself.</string>
+    <string name="sign_in_privacy">This app never sees your password. The number of your account and a key to call your PS5 from away stay on this device.</string>
+    <string name="sign_in_open">Open Sony\'s page</string>
+    <string name="sign_in_done">Go on in open-remoteplay</string>
+    <string name="sign_in_field">Address, or account number</string>
+    <string name="sign_in_number">No browser here, as on a TV? Enter your account number instead. open-remoteplay on a phone shows it, once set up, under “PSN account number”.</string>
+    <string name="account_number">PSN account number</string>
+    <string name="account_number_detail">Needed to set up the Fire TV app</string>
+    <string name="copy">Copy</string>
+    <string name="copied">Copied</string>
+    <string name="go_on">Go on</string>
+    <string name="cancel">Cancel</string>
+    <string name="another_account">Use another PSN account</string>
+    <string name="no_browser">There\'s no browser. Enter your account number</string>
+    <string name="not_that_page">That isn\'t the address of the page after signing in</string>
+    <string name="nothing_to_paste">Copy the address first, or enter it</string>
+    <string name="checking">Checking…</string>
+    <string name="can_play_away">You can play away from home now</string>
+
+    <string name="pick_title">Which PS5?</string>
+    <string name="searching">Looking for a PS5…</string>
+    <string name="search_again">Look again</string>
+    <string name="none_found">No PS5 found. Check that it\'s on, and on the same Wi-Fi</string>
+    <string name="console_and_state">%1$s · %2$s</string>
+    <string name="state_resting_short">Resting</string>
+
+    <string name="pin_title">The 8-digit number on your PS5</string>
+    <string name="pin_detail">On %1$s, open Settings → System → Remote Play → Link Device.</string>
+    <string name="pin_field">12345678</string>
+    <string name="pin_go">Set up</string>
+    <string name="registering">Setting up…</string>
+    <string name="registered">%1$s is set up</string>
+    <string name="went_wrong">Something went wrong. Try again</string>
+
+    <string name="connecting">Connecting to the PS5</string>
+    <string name="reconnecting">Connecting again</string>
+    <string name="connecting_away">Connecting from away</string>
+    <string name="step_find">Find the PS5 at home</string>
+    <string name="step_wake">Wake the PS5</string>
+    <string name="step_connect">Connect</string>
+    <string name="step_picture">Receive the picture</string>
+    <string name="step_not_home">Not at home</string>
+    <string name="step_sign_in">Sign in to PSN</string>
+    <string name="step_call">Call the PS5</string>
+    <string name="step_control_path">Open the way for the controls</string>
+    <string name="step_stream_path">Open the way for the picture</string>
+    <string name="mark_waiting">To come</string>
+    <string name="mark_now">Going on</string>
+    <string name="mark_done">Done</string>
+    <string name="mark_skipped">Skipped</string>
+    <string name="mark_failed">Failed</string>
+    <string name="again">Try again</string>
+    <string name="back">Back</string>
+    <string name="not_found">The PS5 can\'t be found. Check that it\'s on, and check the Wi-Fi.</string>
+    <string name="not_woken">The PS5 didn\'t wake up. Turn it on, and allow it to be turned on from the network in its power saving settings.</string>
+    <string name="not_started">The connection couldn\'t be started</string>
+
+    <string name="at_home">At home</string>
+    <string name="from_away">From away</string>
+    <string name="line_state">%1$s · %2$s</string>
+    <string name="line_good">Good</string>
+    <string name="line_busy">Busy</string>
+    <string name="line_lowered">%1$s · The line is busy, so the picture is reduced</string>
+    <string name="line_use">%1$s · %2$s in all</string>
+    <string name="line_total">%1$s in all</string>
+    <string name="always_show">Always show data use</string>
+    <string name="changing_quality">Changing the quality…</string>
+    <string name="adjusting_quality">Adjusting the quality…</string>
+    <string name="hide">Hide</string>
+    <string name="stop_playing">Stop playing</string>
+    <string name="touchpad">Touchpad (swipe · double-tap to press)</string>
+
+    <string name="psn_unreachable">PSN can\'t be reached. Check the connection</string>
+    <string name="psn_refused">PSN refused (%1$d)</string>
+    <string name="psn_sign_in_again">The sign-in to PSN is no longer valid. Go back, and press “Play away from home, too” to sign in again</string>
+    <string name="sony_refused">Sony refused (%1$d). Sign in once more</string>
+    <string name="psn_unknown_console">PSN doesn\'t know this PS5</string>
+    <string name="psn_notices_closed">PSN closed the connection. Try again</string>
+    <string name="psn_no_answer">The PS5 doesn\'t answer the call. Is it being played from another device?</string>
+    <string name="psn_no_address">The PS5 didn\'t say where it is</string>
+    <string name="psn_no_stream">The PS5 doesn\'t open the way for the picture</string>
+    <string name="psn_no_path">This network doesn\'t let us connect straight to the PS5. Another one may, or a VPN to your home</string>
+    <string name="psn_path_closed">The way to the PS5 closed again</string>
+    <string name="psn_not_accepted">The PS5 didn\'t accept the connection</string>
+</resources>
