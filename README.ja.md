@@ -124,6 +124,7 @@ PS5 の鍵、外から遊ぶときに PS5 を呼び出すための鍵です。�
 ## もっと
 
 - [ビルドのしかた](docs/building.md)（英語）・[開発に加わる](CONTRIBUTING.md)（英語）・[使っている部品](THIRD-PARTY.md)（英語）
+- [測って分かったこと](docs/findings/ja.md): データはどこまで増やせて、どこまで減らせるか。間違えたことも
 - [PS5 リモートプレイのしくみ](docs/protocol/ja.md): 図つきの解説
 - [設計](docs/00-design.md)
 

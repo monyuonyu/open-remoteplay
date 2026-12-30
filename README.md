@@ -125,6 +125,7 @@ Anyone who has those can use your console. Logs don't hold them.
 ## More
 
 - [Building it](docs/building.md) · [Contributing](CONTRIBUTING.md) · [What it's made with](THIRD-PARTY.md)
+- [What measuring it taught us](docs/findings/en.md): how high and how low the data can go, and our mistakes
 - [How PS5 remote play works](docs/protocol/en.md): the protocol, with pictures
 - [Design](docs/00-design.md) (Japanese)
 
