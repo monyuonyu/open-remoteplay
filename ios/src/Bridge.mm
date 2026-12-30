@@ -184,10 +184,10 @@ Peer peer(NSData* name, uint16_t number) {
 @implementation RPPath {
     std::optional<std::intptr_t> _socket;
 }
-- (instancetype)init {
-    if (!(self = [super init])) return nil;
-    _socket = openPathSocket();
-    return _socket ? self : nil;
++ (RPPath*)open {
+    RPPath* const path = [RPPath new];
+    path->_socket = openPathSocket();
+    return path->_socket ? path : nil;
 }
 - (void)dealloc { if (_socket) closePathSocket(*_socket); }
 // From then on it's the session's.

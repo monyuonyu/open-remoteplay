@@ -23,8 +23,8 @@ photo() {  # <language> <name> <seconds> <arguments...>
   xcrun simctl launch "$device" $id -AppleLanguages "($language)" "$@" >/dev/null
   sleep "$wait"
   xcrun simctl io "$device" screenshot "$out/$size-$language-$name.png" 2>/dev/null
-  # It has to be running still.
-  xcrun simctl spawn "$device" launchctl list | grep -q "$id" || { echo "$name: the app is gone"; exit 1; }
+  # It has to be running still. (With -q, grep would leave early, and that counts as a failure here.)
+  xcrun simctl spawn "$device" launchctl list | grep "$id" >/dev/null || { echo "$name: the app is gone"; exit 1; }
 }
 
 size=phone
