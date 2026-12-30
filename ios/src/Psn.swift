@@ -370,7 +370,7 @@ enum Psn {
 
         private func open(_ offer: Offer) throws -> RPPath {
             step(used.count < 2 ? .controlPath : .streamPath)
-            guard let path = RPPath() else { throw Problem(say("No direct way to the PS5 from this connection. A VPN to your home would do")) }
+            guard let path = RPPath.open() else { throw Problem(say("No direct way to the PS5 from this connection. A VPN to your home would do")) }
             try send("RESULT", offer.number, [:])
             let outside = path.outside().enumerated().map { place($1, $0 == 0 ? "STATIC" : "STUN") }
             let home = place(path.home(), "LOCAL")

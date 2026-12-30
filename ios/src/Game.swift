@@ -20,7 +20,7 @@ struct Game: View {
                     TouchControls(onHide: { player.showControls(false) }, onMiss: { player.showPanel() }, onChange: { player.touch($0) })
                 }
                 if player.saved.meter == true {
-                    Meter(reading: player.reading).padding(.leading, max(12, g.safeAreaInsets.leading)).padding(.top, 3)
+                    Meter(reading: player.reading).padding(.leading, max(12, g.safeAreaInsets.leading))
                         .frame(maxWidth: .infinity, alignment: .leading).allowsHitTesting(false)
                 }
                 if player.showsPanel {

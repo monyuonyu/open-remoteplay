@@ -22,7 +22,8 @@ jobs:
         run: |
           cmake -S ios -B build/sim -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphonesimulator \
             -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0
-          cmake --build build/sim --config Release --target OpenRemoteplay -- -quiet CODE_SIGNING_ALLOWED=NO
+          # Signed by nobody in particular, or there'd be no keychain for it.
+          cmake --build build/sim --config Release --target OpenRemoteplay -- -quiet CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual
       # Calls a console through a PSN of our own; the simulator trusts its root, but isn't given the certificate in between.
       - name: Call a console from away
         timeout-minutes: 10
@@ -57,5 +58,5 @@ jobs:
         with:
           name: open-remoteplay-ios
           path: |
-            photos/*.png
+            photos/*.jpg
             *.ipa

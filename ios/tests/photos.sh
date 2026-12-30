@@ -22,9 +22,9 @@ photo() {  # <language> <name> <seconds> <arguments...>
   xcrun simctl terminate "$device" $id 2>/dev/null || true
   xcrun simctl launch "$device" $id -AppleLanguages "($language)" "$@" >/dev/null
   sleep "$wait"
-  xcrun simctl io "$device" screenshot "$out/$size-$language-$name.png" 2>/dev/null
-  # It has to be running still.
-  xcrun simctl spawn "$device" launchctl list | grep -q "$id" || { echo "$name: the app is gone"; exit 1; }
+  xcrun simctl io "$device" screenshot --type=jpeg "$out/$size-$language-$name.jpg" 2>/dev/null
+  # It has to be running still. (With -q, grep would leave early, and that counts as a failure here.)
+  xcrun simctl spawn "$device" launchctl list | grep "$id" >/dev/null || { echo "$name: the app is gone"; exit 1; }
 }
 
 size=phone
@@ -39,7 +39,7 @@ for language in ja en; do
   photo $language setup-console 7 -pretend -setup
   for scene in steps afar failed panel meter change; do photo $language $scene 5 -pretend -scene $scene; done
 done
-photo en looking 2 -pretend -play
+photo en looking 0.3 -pretend -play
 photo en not-found 9 -pretend -play
 photo fr other-language 3 -pretend -power on
 # What was kept has to be there the next time.

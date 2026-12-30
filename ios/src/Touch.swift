@@ -162,8 +162,11 @@ final class ControlsView: UIView {
                 .withTintColor(colour, renderingMode: .alwaysOriginal) else { return }
             symbol.draw(at: CGPoint(x: c.at.x - symbol.size.width / 2, y: c.at.y - symbol.size.height / 2))
         } else if !c.label.isEmpty {
-            let size = c.kind == .touchpad ? c.r * 0.085 : c.label.count > 2 ? c.r * 0.42 : c.r * 0.8
-            let text = NSAttributedString(string: c.label, attributes: [.font: UIFont.systemFont(ofSize: size), .foregroundColor: colour])
+            // As large as there's room for, up to a point.
+            let most = c.kind == .touchpad ? c.r * 0.085 : c.r * 0.8
+            let width = (c.label as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: most)]).width
+            let font = UIFont.systemFont(ofSize: most * min(1, c.r * 1.6 / width))
+            let text = NSAttributedString(string: c.label, attributes: [.font: font, .foregroundColor: colour])
             let room = text.size()
             text.draw(at: CGPoint(x: c.at.x - room.width / 2, y: c.at.y - room.height / 2))
         }

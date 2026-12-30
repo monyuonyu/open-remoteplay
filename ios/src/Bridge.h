@@ -33,9 +33,9 @@ typedef NS_ENUM(NSInteger, RPEvent) { RPEventConnected, RPEventPlaying, RPEventE
 @end
 
 // A socket on the way to a console that isn't at home. Places are "address:port".
-// Names have 20 bytes. All but init take their time.
+// Names have 20 bytes. All but open take their time.
 @interface RPPath : NSObject
-- (nullable instancetype)init;
++ (nullable RPPath*)open;
 - (NSString*)home;
 - (NSArray<NSString*>*)outside;  // the likeliest first
 - (nullable NSString*)find:(NSArray<NSString*>*)places name:(NSData*)name number:(uint16_t)number
