@@ -556,7 +556,11 @@ private:
         }
         for (const auto& p : pads) pad_.set(p);
         while (const auto p = pad_.next(now)) takion_.sendPad(*p);
-        if (wantKeyframe.exchange(false)) askForKeyframe();
+        if (wantKeyframe.exchange(false)) {
+            shown_.clear();
+            damaged_ = frozen_ = true;
+            askForKeyframe();
+        }
         if (wantSleep.exchange(false)) sendControl(SleepConsole, {});
     }
 

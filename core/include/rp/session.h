@@ -97,7 +97,7 @@ public:
     void start();
     void stop();  // tells the console, and waits for the thread to end
     void setPad(const PadState& pad);
-    void requestKeyframe();
+    void requestKeyframe();  // for a decoder that starts afresh: nothing before it is of use
     void sleepConsole();  // puts the console into rest mode, which ends the session
     Statistics statistics() const;
 

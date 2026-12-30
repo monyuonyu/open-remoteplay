@@ -174,6 +174,13 @@ void Player::reportTimes() {
     emit_("times", "", {{"fps", v.shown}, {"mbps", mbps}, {"decode", v.decodeMs}, {"total", v.totalMs},
                         {"lost", double(s.lost - last_.lost)}});
     last_ = s;
+    // However it comes about, a decoder that has fallen this far behind
+    // doesn't catch up on its own.
+    slow_ = frames >= 40 && v.shown * 2 < frames ? slow_ + 1 : 0;
+    if (slow_ == 2) {
+        slow_ = 0;
+        restartVideo_ = true;
+    }
 }
 
 void Player::onConnected() { emit_("stage", "映像を待っています…", {}); }
@@ -202,14 +209,15 @@ void Player::onVideoFormat(unsigned width, unsigned height, const Bytes& headers
 }
 
 bool Player::onVideoFrame(const VideoFrame& frame) {
-    if (video_->submit(frame)) {
+    if (!restartVideo_ && video_->submit(frame)) {
         refused_ = 0;
         return true;
     }
-    if (++refused_ == 30) {  // half a second: it isn't coming back
+    if (++refused_ == 30 || restartVideo_.exchange(false)) {
         log("the decoder is stuck; starting it again");
         openVideo(width_, height_);
         video_->setHeaders(headers_);
+        session_->requestKeyframe();
     }
     return false;
 }

@@ -54,7 +54,8 @@ private:
     unsigned width_ = 0, height_ = 0, refused_ = 0;
     Bytes headers_;
     Statistics last_;
-    unsigned reports_ = 0;
+    unsigned reports_ = 0, slow_ = 0;
+    std::atomic<bool> restartVideo_{false};
     std::map<std::string, uint64_t> threads_;
     std::thread thread_;
 };

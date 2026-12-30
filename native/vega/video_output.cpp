@@ -281,7 +281,8 @@ std::vector<apmf::Ptr<buffer::IBufferGroup>> inputBuffers(
     throw std::runtime_error("no input buffers: " + error);
 }
 
-// Asks the TV for its game mode, and says what else it can do.
+// Says what the TV can do. Its game mode is left as it was: turned on, the
+// decoder fell to 10 pictures a second soon after (seen once, 2026-12-30).
 void prepareDisplay(const apmf::Ptr<graphics::IDisplayController>& controller) {
     try {
         const auto display = controller->getPrimaryDisplay();
@@ -296,8 +297,7 @@ void prepareDisplay(const apmf::Ptr<graphics::IDisplayController>& controller) {
         log(text);
         if (!gameMode) return;
         if (const auto manager = display.TryQueryInterface<graphics::IDisplayManager>()) {
-            manager->setLowLatencyModeState(graphics::LlmState::LLM_ON);
-            log("asked for the game mode");
+            manager->setLowLatencyModeState(graphics::LlmState::LLM_AUTO);
         }
     } catch (const std::exception& e) {
         log(std::string("display: ") + e.what());
