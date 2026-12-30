@@ -177,8 +177,13 @@ void Player::reportTimes() {
     // However it comes about, a decoder that has fallen this far behind
     // doesn't catch up on its own.
     slow_ = frames >= 40 && v.shown * 2 < frames ? slow_ + 1 : 0;
-    if (slow_ == 2) {
-        slow_ = 0;
+    // After a hiccup it can also keep up and yet hold on to a few pictures
+    // for good: 54 ms instead of 5. A fresh one costs a moment, so not often.
+    if (v.decodeMs > 0) bestDecode_ = std::min(bestDecode_, v.decodeMs);
+    late_ = frames >= 40 && v.decodeMs > bestDecode_ + 25 ? late_ + 1 : 0;
+    if (sinceRestart_ < 30) ++sinceRestart_;
+    if (slow_ >= 2 || (late_ >= 3 && sinceRestart_ >= 30)) {
+        slow_ = late_ = sinceRestart_ = 0;
         restartVideo_ = true;
     }
 }
