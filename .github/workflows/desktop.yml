@@ -1,9 +1,9 @@
 name: Desktop
 on:
   push:
-    paths: ["core/**", "desktop/**", "third_party/**", ".github/workflows/desktop.yml"]
+    paths: ["core/**", "desktop/**", "third_party/**", "tools/build_ffmpeg.sh", "VERSION", ".github/workflows/desktop.yml"]
   pull_request:
-    paths: ["core/**", "desktop/**", "third_party/**", ".github/workflows/desktop.yml"]
+    paths: ["core/**", "desktop/**", "third_party/**", "tools/build_ffmpeg.sh", "VERSION", ".github/workflows/desktop.yml"]
   workflow_dispatch:
   workflow_call:
 # Only the latest version of a branch is worth a machine.
@@ -26,12 +26,12 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build libavcodec-dev libavutil-dev libasound2-dev libpulse-dev \
+          sudo apt-get install -y ninja-build nasm libva-dev xvfb fonts-noto-cjk libasound2-dev libpulse-dev \
             libpipewire-0.3-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev \
             libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev libdecor-0-dev libdrm-dev libgbm-dev \
             libgl1-mesa-dev libegl1-mesa-dev libdbus-1-dev libudev-dev
       - if: runner.os == 'macOS'
-        run: brew install ffmpeg ninja pkgconf
+        run: brew install ninja pkgconf
       - if: runner.os == 'Windows'
         shell: bash
         run: |
@@ -39,20 +39,77 @@ jobs:
           name=ffmpeg-n9.1-latest-win64-lgpl-shared-9.1
           curl -fsSL --retry 8 --retry-all-errors --retry-delay 45 -o ffmpeg.zip "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/$name.zip"
           7z x -bso0 ffmpeg.zip && mv "$name" ffmpeg
+      - if: runner.os == 'macOS'
+        run: echo MACOSX_DEPLOYMENT_TARGET=12.0 >> "$GITHUB_ENV"
       - if: runner.os != 'Windows'
-        run: cmake -S desktop -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+        run: |
+          tools/build_ffmpeg.sh ffmpeg
+          export PKG_CONFIG_PATH="$PWD/ffmpeg/lib/pkgconfig"
+          cmake -S desktop -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DRP_TESTS=ON -DRP_STATIC_FFMPEG=ON \
+            ${{ runner.os == 'Linux' && '-DCMAKE_EXE_LINKER_FLAGS="-static-libstdc++ -static-libgcc"' || '' }}
       - if: runner.os == 'Windows'
-        run: cmake -S desktop -B build -DFFMPEG_ROOT="$env:GITHUB_WORKSPACE/ffmpeg"
+        run: cmake -S desktop -B build -DRP_TESTS=ON -DFFMPEG_ROOT="$env:GITHUB_WORKSPACE/ffmpeg"
       - run: cmake --build build --config Release --parallel
       - shell: bash
         run: |
-          mkdir out
+          mkdir -p out/licenses
           if [ "$RUNNER_OS" = Windows ]; then
             cp build/Release/open-remoteplay.exe ffmpeg/bin/{avcodec,avutil,swresample}-*.dll out/
+            cp ffmpeg/LICENSE.txt out/licenses/FFmpeg.txt
           else
-            cp build/open-remoteplay out/
+            if [ "$RUNNER_OS" = macOS ]; then
+              codesign --force --deep --sign - build/open-remoteplay.app
+              cp -R build/open-remoteplay.app out/
+            else
+              strip -o out/open-remoteplay build/open-remoteplay
+            fi
+            cp ffmpeg/COPYING.LGPLv2.1 out/licenses/FFmpeg.txt
           fi
-          cp LICENSE README.md out/
+          cp LICENSE README.md README.ja.md out/
+          if [ -f THIRD-PARTY.md ]; then cp THIRD-PARTY.md out/; fi
+          cp third_party/SDL/LICENSE.txt out/licenses/SDL.txt
+          cp third_party/opus/COPYING out/licenses/Opus.txt
+          cp third_party/mbedtls/LICENSE out/licenses/MbedTLS.txt
+          tail -42 third_party/stb/stb_truetype.h > out/licenses/stb_truetype.txt
+      # The program as it's given out begins and says its version, and stays open.
+      - shell: bash
+        timeout-minutes: 3
+        run: |
+          case "$RUNNER_OS" in
+            Windows) app=out/open-remoteplay.exe ;;
+            macOS) app=out/open-remoteplay.app/Contents/MacOS/open-remoteplay; otool -L $app ;;
+            Linux) app=out/open-remoteplay; ldd $app; with="xvfb-run -a" ;;
+          esac
+          test "$($app --version | tr -d '\r')" = "open-remoteplay $(cat VERSION)"
+          export HOME="$RUNNER_TEMP/home"; mkdir -p "$HOME"
+          ${with:-} $app & pid=$!
+          sleep 8
+          kill -0 $pid
+          kill $pid
+      # Every screen, in both languages. Their pictures are kept to be looked at.
+      - shell: bash
+        timeout-minutes: 8
+        run: |
+          case "$RUNNER_OS" in
+            Windows) cp ffmpeg/bin/*.dll build/Release/; build/Release/screens_test.exe desktop/tests/clip.h265 screens ;;
+            macOS) build/screens_test desktop/tests/clip.h265 screens ;;
+            Linux) xvfb-run -a -s '-screen 0 1920x1080x24' build/screens_test desktop/tests/clip.h265 screens ;;
+          esac
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens-${{ runner.os }}
+          path: screens
+      # Packed here, since an artifact forgets which files can be run.
+      - shell: bash
+        run: |
+          name=open-remoteplay-$(cat VERSION)
+          mv out "$name" && mkdir out
+          case "$RUNNER_OS" in
+            Windows) 7z a -bso0 "out/$name-windows-x64.zip" "$name" ;;
+            macOS) ditto -c -k --keepParent "$name" "out/$name-macos-arm64.zip" ;;
+            Linux) tar czf "out/$name-linux-x64.tar.gz" "$name" ;;
+          esac
       - uses: actions/upload-artifact@v4
         with:
           name: open-remoteplay-${{ runner.os }}

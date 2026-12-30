@@ -37,7 +37,7 @@ bool Pad::handle(const SDL_Event& e) {
     switch (e.type) {
         case SDL_EVENT_GAMEPAD_ADDED:
             if (!gamepad_ && (gamepad_ = SDL_OpenGamepad(e.gdevice.which)))
-                SDL_Log("コントローラー: %s", SDL_GetGamepadName(gamepad_));
+                SDL_Log("controller: %s", SDL_GetGamepadName(gamepad_));
             return true;
         case SDL_EVENT_GAMEPAD_REMOVED:
             if (gamepad_ && SDL_GetGamepadID(gamepad_) == e.gdevice.which) {

@@ -22,11 +22,16 @@ std::string field(const std::string& json, const std::string& name) {
 }
 
 std::filesystem::path folder() {
-    const char* home = std::getenv("HOME");
 #ifdef _WIN32
-    if (!home) home = std::getenv("USERPROFILE");
+    // As wide text: a name in another alphabet doesn't survive the narrow one.
+    const wchar_t* home = _wgetenv(L"HOME");
+    if (!home) home = _wgetenv(L"USERPROFILE");
+    if (!home) home = L".";
+#else
+    const char* home = std::getenv("HOME");
+    if (!home) home = ".";
 #endif
-    return std::filesystem::path(home ? home : ".") / ".config/open-remoteplay";
+    return std::filesystem::path(home) / ".config/open-remoteplay";
 }
 
 std::string read(const char* name) {
@@ -44,8 +49,28 @@ void write(const char* name, const std::string& text) {
     std::ofstream out(draft, std::ios::binary | std::ios::trunc);
     out << text;
     out.close();
-    if (!out) throw std::runtime_error("can't write " + draft.string());
+    if (!out) throw std::runtime_error(std::string("can't write ") + name);
     fs::rename(draft, path);
+}
+
+unsigned number(const std::string& json, const std::string& name, unsigned otherwise) {
+    unsigned value = 0;
+    return text::parseWhole(std::string_view(field(json, name)), value) ? value : otherwise;
+}
+
+// A name comes from the network and can hold anything: only whole letters that need no escaping are kept.
+std::string harmless(const std::string& s) {
+    std::string out;
+    for (size_t i = 0; i < s.size();) {
+        const auto c = static_cast<unsigned char>(s[i]);
+        const size_t size = c < 0x80 ? 1 : c >= 0xf0 ? 4 : c >= 0xe0 ? 3 : c >= 0xc2 ? 2 : 0;
+        bool good = size > 0 && i + size <= s.size() && c >= 32 && c != '"' && c != '\\' && c != 127 && c < 0xf5;
+        for (size_t k = 1; good && k < size; ++k) good = (static_cast<unsigned char>(s[i + k]) & 0xc0) == 0x80;
+        if (good && out.size() + size > 64) break;
+        if (good) out += s.substr(i, size);
+        i += good ? size : 1;
+    }
+    return out;
 }
 
 template <size_t N>
@@ -71,14 +96,18 @@ std::optional<Config> loadConfig() {
         !fill(c.console.sessionKey, text::parseHex(field(json, "session_key"))) ||
         !fill(c.console.mac, text::parseHex(field(json, "mac"))))
         return std::nullopt;
+    c.id = field(json, "id");
+    // The scripts write another alphabet as \u..., which isn't worth reading: the console says its name again.
+    c.console.name = field(json, "name");
+    if (c.console.name.find('\\') != std::string::npos) c.console.name.clear();
     return c;
 }
 
 void saveConfig(const Config& c) {
-    // The name is left out: it can hold anything, and nothing needs it.
     write("console.json", "{\"regist_key\": \"" + c.console.registKey + "\", \"session_key\": \"" +
                               hex(c.console.sessionKey) + "\", \"mac\": \"" + hex(c.console.mac) +
-                              "\", \"address\": \"" + c.address + "\"}");
+                              "\", \"address\": \"" + harmless(c.address) + "\", \"id\": \"" + harmless(c.id) +
+                              "\", \"name\": \"" + harmless(c.console.name) + "\"}");
 }
 
 std::optional<AccountId> loadAccount() {
@@ -89,6 +118,21 @@ std::optional<AccountId> loadAccount() {
 
 void saveAccount(const AccountId& id) {
     write("account.json", "{\"psn_account_id\": \"" + text::toBase64(id.data(), id.size()) + "\"}");
+}
+
+Settings loadSettings() {
+    const auto json = read("settings.json");
+    Settings s;
+    s.kbps = number(json, "kbps", s.kbps);
+    s.enoughKbps = number(json, "enough_kbps", 0);
+    s.meter = number(json, "meter", 0) != 0;
+    s.full = number(json, "full_screen", 1) != 0;
+    return s;
+}
+
+void saveSettings(const Settings& s) {
+    write("settings.json", "{\"kbps\": \"" + std::to_string(s.kbps) + "\", \"enough_kbps\": \"" + std::to_string(s.enoughKbps) +
+                               "\", \"meter\": \"" + (s.meter ? "1" : "0") + "\", \"full_screen\": \"" + (s.full ? "1" : "0") + "\"}");
 }
 
 }  // namespace rp

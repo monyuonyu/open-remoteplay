@@ -25,7 +25,7 @@ This is an early version. What has and hasn't been tried:
 | Fire TV with Vega OS | `…-firetv.vpkg` | Fire TV Stick, Vega OS 2.1 | not yet |
 | Linux | `…-linux-x64.tar.gz` | a little, on Ubuntu | not yet |
 | Windows 10+ | `…-windows-x64.zip` | **not with a PS5 yet** | not yet |
-| macOS 13+ (Apple silicon) | `…-macos-arm64.zip` | **not with a PS5 yet** | not yet |
+| macOS 12+ (Apple silicon) | `…-macos-arm64.zip` | **not with a PS5 yet** | not yet |
 | iOS 16+ | `…-ios-unsigned.ipa` | **only on the simulator** | made, not tried |
 
 If you try one of these, [tell us how it went](https://github.com/monyuonyu/open-remoteplay/issues).
@@ -64,14 +64,14 @@ More info → Run anyway. Allow it on private networks when the firewall asks.
 
 <details><summary><b>macOS</b></summary>
 
-Needs FFmpeg: `brew install ffmpeg`. The program isn't signed by Apple, so macOS refuses it the first time:
+Unpack the zip and open the app. It isn't signed by Apple, so macOS refuses it the first time:
 System Settings → Privacy & Security → Open Anyway. Allow it to find devices on your local network.
 </details>
 
 <details><summary><b>Linux</b></summary>
 
-Needs FFmpeg's libraries (`libavcodec`, `libavutil`), curl, and for hardware decoding a VAAPI driver. Unpack and run
-`./open-remoteplay`. It's made on Ubuntu 24.04; where the version of FFmpeg differs, [build it yourself](docs/building.md).
+Unpack and run `./open-remoteplay`. It needs the VA-API libraries (`libva2` and `libva-drm2` on Debian and Ubuntu),
+curl, and a system as new as Ubuntu 24.04; for an older one, [build it yourself](docs/building.md).
 </details>
 
 <details><summary><b>iOS</b></summary>
@@ -98,7 +98,7 @@ The file isn't signed: sign it with your own Apple account, with a tool such as 
 | High | 1080p, 60 fps | as much as it takes, the soonest |
 
 **L1 + R1 + OPTIONS** on the controller ends the game on the Fire TV, Android and iOS. On a computer it opens the
-panel, F1 does too, and Esc stops.
+panel, F1 does too, and Esc stops; "Keys" on its first screen shows how to play with the keyboard.
 
 ## When something doesn't work
 
@@ -108,6 +108,7 @@ panel, F1 does too, and Esc stops.
   If it stays that way, restart the PS5.
 - **It jerks.** Use 5 GHz Wi-Fi instead of 2.4 GHz, on the player's side too: here, that took lost data from
   about 2 % to none. Best of all is a cable to the PS5.
+- **No picture on a computer.** Start it with `RP_SOFTWARE=1` in the environment: then it doesn't need the graphics card.
 - **It doesn't connect from away.** Some networks don't let two devices reach each other directly. Try another one,
   or use a VPN to your home.
 - **The number isn't accepted.** It changes each time that page is opened. The account that's signed in here

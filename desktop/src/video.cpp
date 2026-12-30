@@ -4,6 +4,7 @@
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavutil/hwcontext.h>
+#include <libavutil/pixdesc.h>
 }
 
 #include <algorithm>
@@ -11,6 +12,8 @@ extern "C" {
 #include <cstdlib>
 #include <stdexcept>
 #include <utility>
+
+#include "rp/language.h"
 
 namespace rp {
 namespace {
@@ -37,7 +40,7 @@ Video::Video(Codec codec, std::function<void()> onPicture)
     : codec_(codec), onPicture_(std::move(onPicture)) {
     av_log_set_level(AV_LOG_ERROR);
     const bool software = std::getenv("RP_SOFTWARE") != nullptr;
-    if ((software || !open(true)) && !open(false)) throw std::runtime_error("映像を復号できません");
+    if ((software || !open(true)) && !open(false)) throw std::runtime_error(say("This computer can't decode the picture", "このパソコンでは映像を復号できません"));
     thread_ = std::thread([this] { loop(); });
 }
 
@@ -80,7 +83,9 @@ bool Video::open(bool hardware) {
             const auto wanted = static_cast<AVPixelFormat>(reinterpret_cast<intptr_t>(c->opaque));
             for (auto p = offered; *p != AV_PIX_FMT_NONE; ++p)
                 if (*p == wanted) return wanted;
-            return offered[0];
+            // This card can't: the processor does it then.
+            while (*offered != AV_PIX_FMT_NONE && av_pix_fmt_desc_get(*offered)->flags & AV_PIX_FMT_FLAG_HWACCEL) ++offered;
+            return *offered;
         };
         context_->thread_count = 1;
     } else {
@@ -93,7 +98,7 @@ bool Video::open(bool hardware) {
         av_buffer_unref(&device_);
         return false;
     }
-    SDL_Log("映像の復号: %s", name);
+    SDL_Log("decoding with %s", name);
     return true;
 }
 

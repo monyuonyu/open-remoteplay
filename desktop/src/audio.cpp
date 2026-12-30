@@ -19,7 +19,7 @@ Audio::Audio(const AudioFormat& format) : format_(format), pcm_(size_t{5760} * f
     const SDL_AudioSpec spec{SDL_AUDIO_S16, static_cast<int>(format.channels), static_cast<int>(format.rate)};
     stream_ = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
     if (stream_) SDL_ResumeAudioStreamDevice(stream_);
-    else SDL_Log("音を出せません: %s", SDL_GetError());
+    else SDL_Log("no sound: %s", SDL_GetError());
 }
 
 Audio::~Audio() {

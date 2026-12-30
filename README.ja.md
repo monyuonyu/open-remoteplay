@@ -24,7 +24,7 @@ Android アプリが動かない **Vega OS の Fire TV Stick** でも遊べま�
 | Vega OS の Fire TV | `…-firetv.vpkg` | Fire TV Stick（Vega OS 2.1） | まだ |
 | Linux | `…-linux-x64.tar.gz` | Ubuntu で少しだけ | まだ |
 | Windows 10 以降 | `…-windows-x64.zip` | **PS5 とはまだ試していない** | まだ |
-| macOS 13 以降（Apple シリコン） | `…-macos-arm64.zip` | **PS5 とはまだ試していない** | まだ |
+| macOS 12 以降（Apple シリコン） | `…-macos-arm64.zip` | **PS5 とはまだ試していない** | まだ |
 | iOS 16 以降 | `…-ios-unsigned.ipa` | **仮想の iPhone だけ** | 作ったが未確認 |
 
 試したら、[どうだったか教えてください](https://github.com/monyuonyu/open-remoteplay/issues)。
@@ -64,15 +64,14 @@ zip を展開して `open-remoteplay.exe` を開きます。署名が無いの�
 
 <details><summary><b>macOS</b></summary>
 
-FFmpeg が要ります（`brew install ffmpeg`）。Apple の署名が無いので、初めは開けません。
+zip を展開してアプリを開きます。Apple の署名が無いので、初めは開けません。
 「システム設定 → プライバシーとセキュリティ → このまま開く」を選びます。ローカルネットワーク上の機器を探すのも許可してください。
 </details>
 
 <details><summary><b>Linux</b></summary>
 
-FFmpeg のライブラリ（`libavcodec`、`libavutil`）と curl、専用回路で復号するには VAAPI のドライバーが要ります。
-展開して `./open-remoteplay` を動かします。Ubuntu 24.04 で作っています。FFmpeg の版が違うときは
-[自分でビルド](docs/building.md)してください。
+展開して `./open-remoteplay` を動かします。VA-API のライブラリ（Debian・Ubuntu では `libva2` と `libva-drm2`）と
+curl、Ubuntu 24.04 と同じかより新しい環境が要ります。古い環境では[自分でビルド](docs/building.md)してください。
 </details>
 
 <details><summary><b>iOS</b></summary>
@@ -100,6 +99,7 @@ Xcode で[ビルド](docs/building.md)してください。無料のアカウン
 
 コントローラーの **L1 + R1 + OPTIONS** で、Fire TV・Android・iOS では終わります。パソコンでは操作パネルが開きます
 （F1 でも開きます。Esc で終わり）。
+キーボードでの遊び方は、はじめの画面の「キーの割り当て」にあります。
 
 ## うまくいかないとき
 
@@ -109,6 +109,7 @@ Xcode で[ビルド](docs/building.md)してください。無料のアカウン
   続くようなら PS5 を再起動します。
 - **カクつく。** 遊ぶ側の Wi-Fi を 2.4 GHz から 5 GHz に替えてみてください。うちでは、それだけで
   約2% あった抜けが無くなりました。PS5 を有線でつなぐと、いちばん安定します。
+- **パソコンで映像が出ない。** 環境変数 `RP_SOFTWARE=1` を付けて開くと、GPU を使わずに復号します。
 - **外からつながらない。** 端末どうしが直接つながるのを許さない回線があります。別の回線か、家への VPN を試してください。
 - **番号が通らない。** 番号は、画面を開くたびに変わります。また、サインインしたアカウントが、その PS5 に入っている必要があります。
 

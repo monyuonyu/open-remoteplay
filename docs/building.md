@@ -14,7 +14,7 @@ exact recipe if something here is missing.
     cmake --build build/asan && ctest --test-dir build/asan
     build/asan/rp-find                 # finds the consoles at home
 
-**Computers.** Needs FFmpeg's libavcodec and libavutil.
+**Computers.** Needs FFmpeg's libavcodec and libavutil, or `tools/build_ffmpeg.sh` for the few parts it uses.
 
     cmake -S desktop -B build/desktop -G Ninja -DCMAKE_BUILD_TYPE=Release
     cmake --build build/desktop && build/desktop/open-remoteplay
