@@ -127,10 +127,10 @@ def call(token, duid, notices, web=WEB):
         data1, data2 = (base64.b64encode(secrets.token_bytes(16)).decode() for _ in range(2))
         first = json.dumps({"accountId": account, "roomId": 0, "sessionId": session, "clientType": "Windows",
                             "data1": data1, "data2": data2}, separators=(",", ":"))
-        fetch(f"{web}/cloudAssistedNavigation/v2/users/me/commands", token, {"commandDetail": {
+        answer = fetch(f"{web}/cloudAssistedNavigation/v2/users/me/commands", token, {"commandDetail": {
             "commandType": "remotePlay", "duid": duid, "messageDestination": "SQS",
             "parameters": {"initialParams": first}, "platform": "PS5"}})
-        say("PS5 を呼びました")
+        say("PS5 を呼びました。返事の項目: " + ("、".join(sorted(answer)) or "なし"))
         joined = key = offer = None
         until = time.monotonic() + 40
         while not (joined and key and offer):
