@@ -88,10 +88,10 @@ int main(int argc, char** argv) {
             const uint64_t b = capture.bytes - bytes;
             char line[300];
             std::snprintf(line, sizeof line,
-                          "%2u コマ %5.2f Mbps  組み立て %5.1f ms  間隔の最大 %4.0f ms  欠け %llu 飛ばし %llu キー %llu  往復 %.0f ms",
+                          "%2u コマ %5.2f Mbps  組み立て %5.1f ms  間隔の最大 %4.0f ms  欠け %llu 飛ばし %llu キー %llu  往復 %.0f ms 列 %.0f 目標 %u",
                           n, double(b) * 8e-6, n ? capture.gather.exchange(0) / n : 0, capture.gap.exchange(0),
                           (unsigned long long)(now.lost - before.lost), (unsigned long long)(now.skipped - before.skipped),
-                          (unsigned long long)(now.keyframes - before.keyframes), now.roundTripMs);
+                          (unsigned long long)(now.keyframes - before.keyframes), now.roundTripMs, now.queueMs, now.targetKbps);
             capture.say(line);
             shown += n;
             bytes += b;

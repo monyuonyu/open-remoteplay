@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "../src/bytes.h"
+#include "../src/line_watch.h"
 #include "../src/pad_sender.h"
 #include "../src/reference.h"
 #include "../src/takion.h"
@@ -234,10 +235,10 @@ static void protocol() {
     CHECK(toConsole.empty());
 
     // Its answer took 500 ms after a second try, which says nothing; a first try does
-    CHECK(client.roundTrip() == 0);
+    CHECK(client.roundTrip(t) == 0);
     client.sendMessage(1, {8}, t - milliseconds(40));
     exchange();
-    CHECK(client.roundTrip() == 40);
+    CHECK(client.roundTrip(t) == 40);
 
     // Video, past the point where positions no longer fit in 32 bits
     console.position = 0;
@@ -258,7 +259,7 @@ static void protocol() {
 
     PadSender::Packet pad{PadSender::StatePacket, 1, 0, Bytes(28)};
     client.sendPad(pad);
-    client.reportQuality();
+    client.reportQuality(0);
     exchange();
     CHECK(console.pads == 1);
 
@@ -347,8 +348,32 @@ static void lostPictures() {
     }
 }
 
+// What the console is told about the line
+static void fullLine() {
+    LineWatch w;
+    Clock::time_point t{};
+    const auto report = [&](double trip, uint64_t lost, unsigned target = 15000) {
+        w.update(trip, 100 - lost, lost, target, t += milliseconds(200));
+        return w.lostToReport();
+    };
+    for (int i = 0; i < 10; ++i) CHECK(report(i % 2 ? 30 : 60, 0) == 0);  // it jitters
+    CHECK(report(30, 5) == 5);                                             // the radio lost some
+    CHECK(report(200, 0) == 0);                                            // late once
+    report(200, 0);
+    CHECK(w.full() && report(210, 0) == 10 && w.queue() == 170);  // packets queue up: slow down
+    CHECK(report(210, 60) == 10);                                 // even if most of them get lost
+    CHECK(report(210, 60, 2100) == 0);                            // that's as slow as it should get
+    for (int i = 0; i < 3; ++i) report(32, 0);
+    CHECK(!w.full() && report(32, 0) == 0);
+    CHECK(report(32, 30, 2100) == 30 && report(32, 30, 2000) == 3);
+    // On a longer way for good, that becomes the measure after a while
+    for (int i = 0; i < 30; ++i) report(120, 0);
+    CHECK(!w.full() && w.queue() == 0);
+}
+
 int main() {
     controller();
+    fullLine();
     protocol();
     lostPictures();
     return finish();

@@ -112,7 +112,7 @@ void Takion::sendMessage(uint16_t channel, const Bytes& message, Clock::time_poi
                     body.begin() + static_cast<ptrdiff_t>(header));
         auto packet = control(Data, last, body);
         send(packet.data(), packet.size());
-        unacknowledged_.push_back({std::move(packet), nextOut_++, now, 1});
+        unacknowledged_.push_back({std::move(packet), nextOut_++, now, now, 1});
         at += take;
     } while (at < message.size());
 }
@@ -132,15 +132,19 @@ void Takion::sendPad(const PadSender::Packet& pad) {
     send(p.data(), p.size());
 }
 
-void Takion::reportQuality() {
+double Takion::roundTrip(Clock::time_point now) const {
+    if (unacknowledged_.empty()) return roundTrip_;
+    return std::max(roundTrip_, std::chrono::duration<double, std::milli>(now - unacknowledged_.front().first).count());
+}
+
+void Takion::reportQuality(uint64_t lost) {
     if (!out_) return;
     Bytes p(15);
     p[0] = Congestion;
     const auto clamp = [](uint64_t v) { return static_cast<uint32_t>(std::min<uint64_t>(v, 0xffff)); };
     put16(&p[3], clamp(packets_ - reportedPackets_));
-    put16(&p[5], clamp(packetsLost_ - std::min(packetsLost_, reportedLost_)));
+    put16(&p[5], clamp(lost));
     reportedPackets_ = packets_;
-    reportedLost_ = packetsLost_;
     const auto position = reserve(p.size());
     const auto signature = out_->sign(position, p.data(), p.size());
     std::copy(signature.begin(), signature.end(), &p[7]);

@@ -63,7 +63,8 @@ struct Statistics {
     uint64_t videoBytes = 0, packets = 0, packetsLost = 0;
     uint64_t assemblyMicros = 0;  // total, from a frame's first packet to its delivery
     uint64_t assemblyMicrosMax = 0;
-    double roundTripMs = 0;
+    double roundTripMs = 0, queueMs = 0;  // the second is what of it was spent waiting on the way
+    unsigned targetKbps = 0;  // what the console allows itself by now
 };
 
 enum class Ending { Stopped, Unreachable, Refused, InUse, NeedsPin, Failed, ConsoleEnded, Lost };

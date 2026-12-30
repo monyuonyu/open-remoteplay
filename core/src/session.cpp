@@ -13,6 +13,7 @@
 #include "bytes.h"
 #include "net.h"
 #include "reference.h"
+#include "line_watch.h"
 #include "takion.h"
 #include "text.h"
 
@@ -40,6 +41,7 @@ constexpr auto kSilence = seconds(5);  // without any packet the console is gone
 // Only if that takes too long is a keyframe asked for: it's large.
 constexpr auto kKeyframePatience = milliseconds(100);
 constexpr auto kKeyframeRetry = milliseconds(300);
+constexpr auto kKeyframeFull = milliseconds(300);  // more, while the line is full
 constexpr size_t kPicturesKept = 16;
 
 enum ControlMessage : uint16_t {
@@ -49,7 +51,7 @@ enum ControlMessage : uint16_t {
 };
 enum StreamMessage : uint64_t {
     Big = 0, Bang = 1, Heartbeat = 3, CorruptFrames = 5, Disconnect = 8, StreamInfo = 13,
-    StreamInfoAck = 14, ControllerConnection = 21, KeyframeRequest = 25,
+    StreamInfoAck = 14, Quality = 16, ControllerConnection = 21, KeyframeRequest = 25,
 };
 
 Bytes bytesOf(std::string_view s) { return {s.begin(), s.end()}; }
@@ -383,7 +385,11 @@ private:
             return;
         if (kind == Bang) onBang(body);
         else if (kind == StreamInfo) onStreamInfo(body);
-        else if (kind == Disconnect) {
+        else if (kind == Quality) {
+            pb::read(body.data, body.size, [&](const pb::Field& f) {
+                if (f.id == 1) stats_.targetKbps = static_cast<unsigned>(f.number / 1000);
+            });
+        } else if (kind == Disconnect) {
             std::string reason;
             pb::read(body.data, body.size, [&](const pb::Field& f) {
                 if (f.id == 1 && f.data) reason.assign(f.data, f.data + f.size);
@@ -537,14 +543,21 @@ private:
         if (takion_.state() == Takion::State::Failed) end(Ending::Lost, "no acknowledgement");
         if (!streaming_) return;
         if (now >= nextHeartbeat_) {
-            nextHeartbeat_ = now + seconds(1);
+            nextHeartbeat_ = now + milliseconds(200);  // its answers show how full the line is
             sendMessage(pb::Writer().number(1, Heartbeat));
         }
         if (now >= nextReport_) {
             nextReport_ = now + milliseconds(200);
-            takion_.reportQuality();
+            const auto came = takion_.packets(), lost = takion_.packetsLost();
+            line_.update(takion_.roundTrip(now), came - reported_, lost - std::min(lost, reportedLost_),
+                         stats_.targetKbps, now);
+            reported_ = came;
+            reportedLost_ = lost;
+            takion_.reportQuality(line_.lostToReport());
         }
-        if (frozen_ && now >= nextKeyframeRequest_) askForKeyframe();
+        // On a full line a whole picture would only get lost like the rest.
+        if (frozen_ && now >= nextKeyframeRequest_ && (!line_.full() || now >= nextKeyframeRequest_ + kKeyframeFull))
+            askForKeyframe();
         if (now > lastHeard_ + kSilence) end(Ending::Lost, "silence");
         std::deque<PadState> pads;
         {
@@ -552,7 +565,8 @@ private:
             pads.swap(pads_);
             stats_.packets = takion_.packets();
             stats_.packetsLost = takion_.packetsLost();
-            stats_.roundTripMs = takion_.roundTrip();
+            stats_.roundTripMs = takion_.roundTrip(now);
+            stats_.queueMs = line_.queue();
             shared_ = stats_;
         }
         for (const auto& p : pads) pad_.set(p);
@@ -570,7 +584,7 @@ private:
         if (const auto a = assembler_.deadline()) due = std::min(due, *a);
         if (!streaming_) return due;
         due = std::min({due, nextHeartbeat_, nextReport_, pad_.deadline()});
-        if (frozen_) due = std::min(due, nextKeyframeRequest_);
+        if (frozen_) due = std::min(due, line_.full() ? nextKeyframeRequest_ + kKeyframeFull : nextKeyframeRequest_);
         return due;
     }
 
@@ -640,6 +654,8 @@ private:
     Clock::time_point nextKeyframeRequest_{};
     std::optional<uint16_t> nextAudio_;
     PadSender pad_;
+    LineWatch line_;
+    uint64_t reported_ = 0, reportedLost_ = 0;
     Clock::time_point nextHeartbeat_{}, nextReport_{}, lastHeard_{};
     Statistics stats_;
     std::minstd_rand random_{1};

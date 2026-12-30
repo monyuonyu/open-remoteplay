@@ -42,19 +42,20 @@ public:
     void secure(const Block& handshakeKey, const Secret& secret);
     void sendMessage(uint16_t channel, const Bytes& message, Clock::time_point now);
     void sendPad(const PadSender::Packet& packet);
-    void reportQuality();  // tells the console how many packets got lost
+    void reportQuality(uint64_t lost);  // tells the console how the packets since the last time did
 
     uint64_t packets() const { return packets_; }
     uint64_t packetsLost() const { return packetsLost_; }
-    // How long the console's last answer took, in ms; it grows as soon as packets queue up on the way.
-    double roundTrip() const { return roundTrip_; }
+    // How long the console's last answer took or, if that's longer, how long the
+    // next one has been due, in ms. It grows as soon as packets queue up on the way.
+    double roundTrip(Clock::time_point now) const;
     uint64_t rejected() const { return rejected_; }
 
 private:
     struct Sent {
         Bytes packet;
         uint32_t sequence;
-        Clock::time_point at;
+        Clock::time_point at, first;
         unsigned tries;
     };
     uint64_t reserve(size_t size);
@@ -74,6 +75,7 @@ private:
     Clock::time_point handshakeSent_{};
     unsigned handshakeTries_ = 0;
     double roundTrip_ = 0;
+    uint64_t reportedPackets_ = 0;
     std::deque<Sent> unacknowledged_;
     std::map<uint32_t, Bytes> early_;  // messages that arrived before their turn
     std::vector<Bytes> beforeSecure_;
@@ -81,7 +83,6 @@ private:
     uint64_t outPosition_ = 0, inPosition_ = 0;
     uint64_t packets_ = 0, packetsLost_ = 0, rejected_ = 0;
     std::optional<uint16_t> highest_[2];  // of video and of audio
-    uint64_t reportedPackets_ = 0, reportedLost_ = 0;
 };
 
 }  // namespace rp

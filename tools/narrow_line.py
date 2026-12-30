@@ -2,7 +2,8 @@
 """細い回線のまねをする中継。手元の 127.0.0.1 で受け、PS5 との間に入る。
 例: tools/narrow_line.py 192.0.2.10 --down 5000 --delay 25 --jitter 10 --loss 0.5
 --down/--up は kbit/s（0 は無制限）、--queue は基地局などにたまる長さ（ms ぶん、あふれたら捨てる）、
---outage 10:1.5 は10秒ごとに1.5秒とぎれる、--steps 15000,3000,8000 は10秒ごとに --down を変える。
+--outage 10:1.5 は10秒ごとに1.5秒とぎれる。--plan "8 down=1500 delay=25; 16 loss=3; 24 off=1" は、最初の映像から数えた
+その秒に条件を丸ごと入れ替える（off=1 は1秒だけ完全に止める）。
 1秒ごとに、届いた量・通した量・たまっていた時間・捨てた数を標準エラーに出す。"""
 import argparse, asyncio, heapq, random, sys, time
 
@@ -15,27 +16,28 @@ a.add_argument("--jitter", type=float, default=0, help="片道に足す揺れの
 a.add_argument("--loss", type=float, default=0, help="%%")
 a.add_argument("--queue", type=float, default=200)
 a.add_argument("--outage", default="")
-a.add_argument("--steps", default="")
+a.add_argument("--plan", default="")
 o = a.parse_args()
 random.seed(1)
 begin = time.monotonic()
-steps = [float(x) for x in o.steps.split(",") if x]
+plan = [(float(p.split()[0]), p.split()[1:]) for p in o.plan.split(";") if p.strip()]
+stopped = 0.0  # この時刻まで何も通さない
 every, gap = (float(x) for x in o.outage.split(":")) if o.outage else (0, 0)
 
 
 class Line:
     """一方向。1つずつ順に、決まった速さで流れる。"""
-    def __init__(self, rate, name):
-        self.rate, self.name = rate, name
+    def __init__(self, name):
+        self.name = name
         self.free = self.last = 0.0
         self.came = self.passed = self.dropped = 0
         self.wait = 0.0
 
     def when(self, size, udp=True):
         now = time.monotonic()
-        rate = steps[min(int((now - begin) / 10), len(steps) - 1)] if steps and self.name == "down" else self.rate
+        rate = o.down if self.name == "down" else o.up
         self.came += size
-        start = max(now, self.free)
+        start = max(now, self.free, stopped)
         if every and (now - begin) % every > every - gap and now - begin > gap:
             start = max(start, now + every - (now - begin) % every)
         if udp and ((start - now) * 1000 > o.queue or random.random() * 100 < o.loss):
@@ -48,7 +50,7 @@ class Line:
         return self.last
 
 
-down, up = Line(o.down, "down"), Line(o.up, "up")
+down, up = Line("down"), Line("up")
 due, count, bell = [], 0, None
 
 
@@ -102,6 +104,10 @@ class Client(asyncio.DatagramProtocol):
 
 
 async def tcp(reader, writer):
+    # 開くのにも時間がかかる。前の接続の終わりを追い越すと PS5 が答えない。
+    arrived = asyncio.Event()
+    later(up.when(60, udp=False), lambda _: arrived.set(), b"")
+    await arrived.wait()
     there_r, there_w = await asyncio.open_connection(o.console, 9295)
 
     async def pump(line, r, w):
@@ -111,6 +117,22 @@ async def tcp(reader, writer):
     await asyncio.gather(pump(up, reader, there_w), pump(down, there_r, writer), return_exceptions=True)
 
 
+async def follow():
+    global stopped
+    while down.passed < 100000:
+        await asyncio.sleep(.05)
+    first = time.monotonic()
+    for at, changes in plan:
+        await asyncio.sleep(max(0, first + at - time.monotonic()))
+        o.down = o.up = o.delay = o.jitter = o.loss = 0
+        for name, value in (c.split("=") for c in changes):
+            if name == "off":
+                stopped = time.monotonic() + float(value)
+            else:
+                setattr(o, name, float(value))
+        print("条件", " ".join(changes) or "なし", file=sys.stderr, flush=True)
+
+
 async def main():
     global bell
     bell = asyncio.Event()
@@ -118,12 +140,13 @@ async def main():
     await asyncio.start_server(tcp, "127.0.0.1", 9295)
     for port in (9296, 9297):
         await loop.create_datagram_endpoint(lambda p=port: Client(p), local_addr=("127.0.0.1", port))
-    asyncio.ensure_future(deliver())
+    tasks = [asyncio.ensure_future(deliver()), asyncio.ensure_future(follow())]
+    assert tasks
     print("中継しています", file=sys.stderr, flush=True)
     while True:
         await asyncio.sleep(1)
         if down.came:
-            print(f"{time.monotonic() - begin:6.1f} 来た {down.came * 8e-6:5.1f} 通した {down.passed * 8e-6:5.1f} Mbps"
+            print(f"{time.time() % 1000:6.1f} 来た {down.came * 8e-6:5.1f} 通した {down.passed * 8e-6:5.1f} Mbps"
                   f"  待ち最大 {down.wait * 1000:4.0f} ms  捨てた {down.dropped:4d}  上り {up.passed * 8e-3:4.0f} kbps",
                   file=sys.stderr, flush=True)
         for line in (down, up):
