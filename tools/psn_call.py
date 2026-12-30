@@ -235,26 +235,66 @@ def open_path(room, offer):
     return udp, path if path and accepted else None, answer
 
 
+def frame(kind, body):
+    return (0xc000 | len(body) + 8).to_bytes(2, "big") + b"\x24\x4f\x24\x4f" + kind.to_bytes(2, "big") + body
+
+
+def frames(p):
+    """荷物の中の [(種類の頭, 中身)]。目印は確かめない: 返事にも同じものが付くとは限らない。"""
+    out = []
+    while len(p) >= 8 and 8 <= (size := int.from_bytes(p[:2], "big") & 0xfff) <= len(p):
+        out.append((p[6], p[8:size]))
+        p = p[size:]
+    return out
+
+
 def knock_control(udp, at, answer):
-    """開いた道の上で、制御の窓口に最初のあいさつを送る。"""
-    hello = (b"\xc0\x16\x24\x4f\x24\x4f\x80\x30" + (0x1ff + secrets.randbelow(0x5e00)).to_bytes(2, "big") +
-             b"\x0b\1\1\0\1\0" + secrets.token_bytes(4) + b"\5\x82")
-    udp.settimeout(1)
-    for _ in range(8):
-        udp.sendto(hello, at)
-        try:
-            while True:
-                p, who = udp.recvfrom(1500)
-                say(f"届いた: {len(p)} バイト 先頭 {p[:1].hex()} {'同じ道' if who == at else '別の道'}")
+    """開いた道の上で、制御の窓口にあいさつし、リモートプレイを始めたいと頼むところまで。"""
+    count = 0x1ff + secrets.randbelow(0x5e00)
+    mine = b"\x0b\1\1\0\1\0" + secrets.token_bytes(4) + b"\5\x82"
+
+    def ask(what, packet, wanted, tries=6):
+        for _ in range(tries):
+            udp.sendto(packet, at)
+            end = time.monotonic() + 1
+            while (left := end - time.monotonic()) > 0:
+                udp.settimeout(left)
+                try:
+                    p, who = udp.recvfrom(1500)
+                except OSError:
+                    break
                 if len(p) == 88 and p[0] == 6:
                     answer(p, who)
-                if len(p) > 8 and p[2:6] == b"\x24\x4f\x24\x4f":
-                    say(f"制御の窓口の返事: 種類 {p[6]:02x}、{len(p)} バイト")
-                    return p[6] == 0xd0
-        except (TimeoutError, socket.timeout):
-            pass
-    say("制御の窓口から返事がありません")
-    return False
+                    say("合図に返事をしました")
+                    continue
+                got = frames(p)
+                say(f"届いた: {len(p)} バイト、頭 {p[:8].hex()}、種類 {[f'{k:02x}' for k, _ in got]}")
+                for kind, body in got:
+                    if wanted(kind):
+                        return body
+        say(f"{what}: 返事がありません")
+        return None
+
+    n = lambda v: (v & 0xffff).to_bytes(2, "big")
+    first = ask("あいさつ", frame(0x8030, n(count) + mine), lambda k: k == 0xd0)
+    if first is None:
+        return False
+    second = ask("合言葉", frame(0x9030, n(count + 1) + mine + first[8:]), lambda k: k == 0xa0)
+    if second is None:
+        return False
+    theirs = int.from_bytes(second[:2], "big") + 1
+    keys = json.loads(FILE.with_name("console.json").read_text())
+    text = (f"GET /sie/ps5/rp/sess/init HTTP/1.1\r\nHost: {at[0]}:{at[1]}\r\nUser-Agent: remoteplay Windows\r\n"
+            f"Connection: close\r\nContent-Length: 0\r\nRP-Registkey: {keys['regist_key']}\r\nRp-Version: 1.0\r\n\r\n").encode()
+    reply = ask("始めたいという頼み", frame(0x2030, n(count + 2) + n(theirs)) + frame(0x0230, n(count + 2) + text),
+                lambda k: k & 15 in (2, 6))
+    if reply is None:
+        return False
+    line = reply[reply.find(b"HTTP/"):].split(b"\r\n")[0] if b"HTTP/" in reply else b"?"
+    say("PS5 の答え: " + line.decode(errors="replace"))
+    theirs = int.from_bytes(reply[:2], "big") + 1
+    ask("終わりの合図", frame(0x2430, n(count + 3) + n(theirs) + b"\0\x92"), lambda k: k == 0xc0, 3)
+    return b" 200 " in line
 
 
 def call(token, duid, notices, web=WEB):

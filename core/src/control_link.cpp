@@ -107,7 +107,8 @@ void ControlLink::receive(const uint8_t* p, size_t size, Clock::time_point now) 
     // One packet can hold several frames.
     while (size >= kHeader && state_ != State::Idle && state_ != State::Finished) {
         const size_t length = get16(p) & 0xfff;
-        if (length < kHeader || length > size || get32(p + 2) != kMagic) return;
+        // The console's own mark isn't checked: it isn't known to be the same as ours.
+        if (length < kHeader || length > size) return;
         receiveFrame(p[6], p + kHeader, length - kHeader, now);
         p += length;
         size -= length;

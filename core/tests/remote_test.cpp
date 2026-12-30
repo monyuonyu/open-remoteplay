@@ -22,7 +22,7 @@ struct FarConsole {
     static Bytes frame(uint16_t type, Bytes body) {
         Bytes f(8);
         put16(&f[0], 0xc000 | static_cast<uint32_t>(8 + body.size()));
-        put32(&f[2], 0x244f244f);
+        put32(&f[2], 0x13579bdf);  // not the mark we send
         put16(&f[6], type);
         f.insert(f.end(), body.begin(), body.end());
         return f;
