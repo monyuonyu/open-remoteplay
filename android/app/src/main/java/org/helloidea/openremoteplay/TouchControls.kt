@@ -42,11 +42,11 @@ class TouchControls(context: Context, private val onHide: () -> Unit, private va
         Control(Kind.BUTTON, "R1", Pad.R1, .32f, .11f, .075f, true),
         Control(Kind.BUTTON, "L3", Pad.L3, .14f, .86f, .055f),
         Control(Kind.BUTTON, "R3", Pad.R3, .14f, .86f, .055f, true),
-        Control(Kind.TOUCHPAD, "タッチパッド（なぞる・2回たたいて押す）", 0, 0f, .11f, .30f, middle = true),
+        Control(Kind.TOUCHPAD, context.getString(R.string.touchpad), 0, 0f, .11f, .30f, middle = true),
         Control(Kind.BUTTON, "CREATE", Pad.CREATE, -.44f, .11f, .06f, middle = true),
         Control(Kind.BUTTON, "OPTIONS", Pad.OPTIONS, .44f, .11f, .06f, middle = true),
         Control(Kind.BUTTON, "PS", Pad.HOME, -.07f, .93f, .05f, middle = true),
-        Control(Kind.HIDE, "隠す", 0, .07f, .93f, .05f, middle = true),
+        Control(Kind.HIDE, context.getString(R.string.hide), 0, .07f, .93f, .05f, middle = true),
     )
     private val pad = Pad()
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)

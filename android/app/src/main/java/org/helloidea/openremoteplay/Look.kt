@@ -2,6 +2,7 @@ package org.helloidea.openremoteplay
 
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
@@ -16,8 +17,10 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.graphics.drawable.StateListDrawable
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.widget.EditText
 import android.widget.TextView
 
 /** How the first screen looks: colours, shapes and the few kinds of text on it. */
@@ -79,9 +82,14 @@ object Look {
         if (bold) typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
 
-    /** Text to press, with a finger or a remote control. */
-    fun button(c: Context, words: String, size: Float, look: Drawable, action: () -> Unit) = text(c, words, size, bold = true).apply {
+    /** Text to press, with a finger or a remote control. Smaller where there isn't the room, as in other languages. */
+    fun button(c: Context, words: String, size: Float, look: Drawable, shrink: Boolean = true, action: () -> Unit) = text(c, words, size, bold = true).apply {
         gravity = Gravity.CENTER
+        maxLines = 1
+        if (shrink) {
+            setAutoSizeTextTypeUniformWithConfiguration(9, size.toInt(), 1, TypedValue.COMPLEX_UNIT_SP)
+            setPadding(c.dp(4), 0, c.dp(4), 0)
+        }
         background = look
         isClickable = true
         isFocusable = true
@@ -89,6 +97,21 @@ object Look {
         setOnFocusChangeListener { v: View, on: Boolean ->
             v.animate().scaleX(if (on) 1.03f else 1f).scaleY(if (on) 1.03f else 1f).setDuration(120).start()
         }
+    }
+
+    fun field(c: Context, hint: String, type: Int) = EditText(c).apply {
+        this.hint = hint
+        inputType = type
+        textSize = 17f
+        setTextColor(ink)
+        setHintTextColor(Color.argb(110, 214, 220, 245))
+        val r = c.dp(16).toFloat()
+        val fill = Color.argb(70, 0, 0, 0)
+        background = StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_focused), round(r, fill, Color.argb(200, 255, 255, 255), c.dp(2)))
+            addState(intArrayOf(), round(r, fill, Color.argb(60, 255, 255, 255), c.dp(1)))
+        }
+        setPadding(c.dp(16), 0, c.dp(16), 0)
     }
 
     /** Night blue with two faint lights in it. */
@@ -132,6 +155,22 @@ object Look {
         override fun setColorFilter(filter: ColorFilter?) = Unit
         @Deprecated("Deprecated in Java")
         override fun getOpacity() = PixelFormat.TRANSLUCENT
+    }
+
+    /** For a button in the browser, which colours it itself. */
+    fun check(c: Context): Bitmap = Bitmap.createBitmap(c.dp(24), c.dp(24), Bitmap.Config.ARGB_8888).also { b ->
+        val d = b.width / 24f
+        val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 2.6f * d
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        Canvas(b).drawPath(Path().apply {
+            moveTo(5 * d, 13 * d)
+            lineTo(10 * d, 18 * d)
+            lineTo(19.5f * d, 7 * d)
+        }, line)
     }
 
     class Dot(private val size: Int, colour: Int) : Drawable() {
