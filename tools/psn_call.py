@@ -50,8 +50,15 @@ class Notices:
     """ソニーからの知らせを受ける WebSocket。要る分だけ。"""
     def __init__(self, host, token, port=443, secure=True):
         s = socket.create_connection((host, port), timeout=15)
-        self.s = ssl.create_default_context().wrap_socket(s, server_hostname=host) if secure else s
-        lines = ["GET /np/pushNotification HTTP/1.1", f"Host: {host}", "Upgrade: websocket", "Connection: Upgrade",
+        if secure:
+            # 窓口は途中の証明書を送ってこない。発行元が公開しているものを足す。大元までの確認はいつも通り行う。
+            trust = ssl.create_default_context()
+            trust.verify_flags &= ~ssl.VERIFY_X509_PARTIAL_CHAIN
+            trust.load_verify_locations(pathlib.Path(__file__).parent / "certs/comodo-rsa-dv.pem")
+            trust.set_alpn_protocols(["http/1.1"])
+            s = trust.wrap_socket(s, server_hostname=host)
+        self.s = s
+        lines = ["GET /np/pushNotification HTTP/1.1", f"Host: {host}", "Accept: */*", "Upgrade: websocket", "Connection: Upgrade",
                  "Sec-WebSocket-Version: 13", "Sec-WebSocket-Key: " + base64.b64encode(secrets.token_bytes(16)).decode(),
                  "Sec-WebSocket-Protocol: np-pushpacket", f"Authorization: Bearer {token}", "User-Agent: WebSocket++/0.8.2",
                  "X-PSN-APP-TYPE: REMOTE_PLAY", "X-PSN-APP-VER: RemotePlay/1.0", "X-PSN-KEEP-ALIVE-STATUS-TYPE: 3",

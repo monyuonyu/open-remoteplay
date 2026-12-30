@@ -18,12 +18,15 @@ SCOPE = "psn:clientapp" + (" referenceDataService:countryConfig.read pushNotific
                            " sessionManager:remotePlaySession.system.update" if ANYWHERE else "")
 CONSOLES = ("https://web.np.playstation.com/api/cloudAssistedNavigation/v2/users/me/clients"
             "?platform=PS5&includeFields=device&limit=10&offset=0")
+OUT = pathlib.Path.home() / ".config/open-remoteplay/account.json"
+PSN = OUT.with_name("psn.json")
+# この端末の番号。サインインのときに渡さないと、あとで知らせの窓口に断られる。2度目からも同じものを使う。
+DEVICE = (json.loads(PSN.read_text()).get("device") if PSN.exists() else None) or "0000000700410080" + secrets.token_hex(16)
 LOGIN = f"{AUTH}/authorize?" + urllib.parse.urlencode({
     "service_entity": "urn:service-entity:psn", "response_type": "code",
     "client_id": CLIENT.split(":")[0], "redirect_uri": REDIRECT, "scope": SCOPE,
     "request_locale": "ja_JP", "ui": "pr", "service_logo": "ps", "layout_type": "popup",
-    "smcid": "remoteplay", "prompt": "always", "PlatformPrivacyWs1": "minimal"})
-OUT = pathlib.Path.home() / ".config/open-remoteplay/account.json"
+    "smcid": "remoteplay", "prompt": "always", "PlatformPrivacyWs1": "minimal", **({"duid": DEVICE} if ANYWHERE else {})})
 PATH = "/" + secrets.token_urlsafe(16)
 
 
@@ -61,10 +64,16 @@ def account_id(pasted):
     token = given["access_token"]
     if ANYWHERE:
         found = consoles(token)
+        try:
+            import psn_call
+            psn_call.Notices(psn_call.fetch(psn_call.PUSH, token)["fqdn"], token).s.close()
+            print("知らせの窓口: つながった", flush=True)
+        except OSError as e:
+            print(f"知らせの窓口: {e}", flush=True)
         for name, enabled, _ in found:
             print(f"PS5: {name}（リモートプレイ {'有効' if enabled else '無効'}）", flush=True)
-        keep(OUT.with_name("psn.json"), {"refresh_token": given["refresh_token"],
-                                         "consoles": [{"name": n, "duid": d} for n, e, d in found if e]})
+        keep(PSN, {"refresh_token": given["refresh_token"], "device": DEVICE,
+                   "consoles": [{"name": n, "duid": d} for n, e, d in found if e]})
     info = call(f"{AUTH}/token/" + urllib.parse.quote(token, safe=""))
     return base64.b64encode(int(info["user_id"]).to_bytes(8, "little")).decode()
 
