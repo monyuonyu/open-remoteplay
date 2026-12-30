@@ -1,76 +1,100 @@
 import Foundation
-import Security
 
-/// What's needed to connect. It opens the console to anyone, so it's kept in the keychain, on this device only.
-struct Saved: Codable {
-    var account: Data?
-    var name = "", address = "", identifier = "", registKey = "", sessionKey = ""
-    var kbps = 15000
-    var registered: Bool { !sessionKey.isEmpty }
+/// Asks a server and waits for the answer: call it off the main thread.
+enum Web {
+    private static let session: URLSession = {
+        let c = URLSessionConfiguration.ephemeral
+        c.httpCookieStorage = nil
+        return URLSession(configuration: c)
+    }()
 
-    private static let query: [CFString: Any] = [
-        kSecClass: kSecClassGenericPassword, kSecAttrService: "open-remoteplay", kSecAttrAccount: "console",
-    ]
-
-    static func load() -> Saved {
-        var found: CFTypeRef?
-        guard SecItemCopyMatching(query.merging([kSecReturnData: true]) { $1 } as CFDictionary, &found) == errSecSuccess,
-              let data = found as? Data, let saved = try? JSONDecoder().decode(Saved.self, from: data) else { return Saved() }
-        return saved
+    static func send(_ request: URLRequest) throws -> (status: Int, body: Data) {
+        let done = DispatchSemaphore(value: 0)
+        var result: Result<(Int, Data), Error> = .failure(Problem(say("Can't reach PSN")))
+        session.dataTask(with: request) { data, response, error in
+            if let response = response as? HTTPURLResponse { result = .success((response.statusCode, data ?? Data())) }
+            else if let error { result = .failure(error) }
+            done.signal()
+        }.resume()
+        done.wait()
+        return try result.get()
     }
 
-    func store() {
-        guard let data = try? JSONEncoder().encode(self) else { return }
-        SecItemDelete(Saved.query as CFDictionary)
-        SecItemAdd(Saved.query.merging([
-            kSecValueData: data, kSecAttrAccessible: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
-        ]) { $1 } as CFDictionary, nil)
+    static func object(_ data: Data) throws -> [String: Any] {
+        if data.isEmpty { return [:] }
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw Problem(say("Sony's answer couldn't be read"))
+        }
+        return object
     }
-}
 
-struct Problem: LocalizedError {
-    let errorDescription: String?
-    init(_ text: String) { errorDescription = text }
+    private static let safe = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+    static func form(_ fields: KeyValuePairs<String, String>) -> String {
+        fields.map { "\($0)=\(escape($1))" }.joined(separator: "&")
+    }
+    static func escape(_ s: String) -> String { s.addingPercentEncoding(withAllowedCharacters: safe) ?? "" }
 }
 
 /// Finds the number of a PSN account, the way Sony's own client for Windows does.
 enum Account {
     private static let client = "ba495a24-818c-472b-b12d-ff231c1b5745", secret = "mvaiZkRsAsI1IBkY"
     private static let redirect = "https://remoteplay.dl.playstation.net/remoteplay/redirect"
-    private static let auth = "https://auth.api.sonyentertainmentnetwork.com/2.0/oauth"
-    private static let safe = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
+    static var auth = "https://auth.api.sonyentertainmentnetwork.com/2.0/oauth"  // the tests have their own
+    private static let scope = "psn:clientapp referenceDataService:countryConfig.read pushNotification:webSocket.desktop.connect"
+        + " sessionManager:remotePlaySession.system.update"
 
-    static let signInPage = URL(string: auth + "/authorize?service_entity=urn:service-entity:psn&response_type=code"
-        + "&client_id=\(client)&redirect_uri=\(redirect)&scope=psn:clientapp&ui=pr&service_logo=ps"
-        + "&layout_type=popup&smcid=remoteplay&prompt=always&PlatformPrivacyWs1=minimal")!
+    /// Who signed in, and the key to act for them again later.
+    struct Signed {
+        let id: Data, refresh: String, token: String
+    }
 
-    /// `address` is that of the page after signing in. Nothing but the number is kept.
-    static func find(_ address: String) async throws -> Data {
+    /// A number for this device, to be made once and kept.
+    static func newDevice() -> String {
+        "0000000700410080" + (0..<16).map { _ in String(format: "%02x", UInt8.random(in: 0...255)) }.joined()
+    }
+
+    /// `device` is this device's own number. Without it, PSN later refuses to help with playing from afar.
+    static func signInPage(_ device: String) -> URL {
+        URL(string: auth + "/authorize?" + Web.form([
+            "service_entity": "urn:service-entity:psn", "response_type": "code", "client_id": client,
+            "redirect_uri": redirect, "scope": scope, "ui": "pr", "service_logo": "ps", "layout_type": "popup",
+            "smcid": "remoteplay", "prompt": "always", "PlatformPrivacyWs1": "minimal", "duid": device,
+        ]))!
+    }
+
+    /// `address` is that of the page after signing in.
+    static func find(_ address: String) throws -> Signed {
         let text = address.trimmingCharacters(in: .whitespacesAndNewlines)
         guard text.hasPrefix(redirect),
               let code = URLComponents(string: text)?.queryItems?.first(where: { $0.name == "code" })?.value else {
-            throw Problem("サインイン後のページの URL ではないようです")
+            throw Problem(say("That doesn't look like the address of the page after signing in"))
         }
-        let form = "grant_type=authorization_code&code=\(escape(code))&redirect_uri=\(escape(redirect))"
-        guard let token = try await fetch("/token", form)["access_token"] as? String,
-              let user = try await fetch("/token/" + escape(token), nil)["user_id"] as? String,
-              let number = UInt64(user) else { throw Problem("ソニーの返事を読めませんでした") }
-        return withUnsafeBytes(of: number.littleEndian) { Data($0) }
+        let given = try fetch("/token", ["grant_type": "authorization_code", "code": code, "redirect_uri": redirect, "scope": scope])
+        guard let token = given["access_token"] as? String, let refresh = given["refresh_token"] as? String,
+              let user = try fetch("/token/" + Web.escape(token), nil)["user_id"] as? String,
+              let number = UInt64(user) else { throw Problem(say("Sony's answer couldn't be read")) }
+        return Signed(id: withUnsafeBytes(of: number.littleEndian) { Data($0) }, refresh: refresh, token: token)
     }
 
-    private static func escape(_ s: String) -> String { s.addingPercentEncoding(withAllowedCharacters: safe) ?? "" }
+    /// A key for the next hour, and the one to get another with after that.
+    static func renew(_ refresh: String) throws -> (token: String, refresh: String) {
+        let given = try fetch("/token", ["grant_type": "refresh_token", "refresh_token": refresh, "scope": scope, "redirect_uri": redirect])
+        guard let token = given["access_token"] as? String else { throw Problem(say("Sony's answer couldn't be read")) }
+        return (token, given["refresh_token"] as? String ?? refresh)
+    }
 
-    private static func fetch(_ path: String, _ form: String?) async throws -> [String: Any] {
-        var request = URLRequest(url: URL(string: auth + path)!, timeoutInterval: 20)
+    private static func fetch(_ path: String, _ form: KeyValuePairs<String, String>?) throws -> [String: Any] {
+        var request = URLRequest(url: URL(string: auth + path)!, timeoutInterval: 15)
         request.setValue("Basic " + Data("\(client):\(secret)".utf8).base64EncodedString(), forHTTPHeaderField: "Authorization")
         if let form {
             request.httpMethod = "POST"
-            request.httpBody = Data(form.utf8)
+            request.httpBody = Data(Web.form(form).utf8)
         }
-        let (data, response) = try await URLSession(configuration: .ephemeral).data(for: request)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-            throw Problem("ソニー側で断られました。サインインからやり直してください")
+        let (status, body) = try Web.send(request)
+        guard status == 200 else {
+            throw status < 500 ? Problem(say("Sony refused (%d). Sign in again", status), refused: true)
+                : Problem(say("Sony's servers have a problem (%d). Try again later", status))
         }
-        return try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
+        return try Web.object(body)
     }
 }
