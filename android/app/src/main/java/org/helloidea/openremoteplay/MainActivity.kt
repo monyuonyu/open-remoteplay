@@ -44,7 +44,8 @@ val qualities = listOf(
     Quality(2000, R.string.quality_least, R.string.quality_least_detail),
     Quality(8000, R.string.quality_saver, R.string.quality_saver_detail),
     Quality(15000, R.string.quality_standard, R.string.quality_standard_detail),
-    Quality(30000, R.string.quality_high, R.string.quality_high_detail),
+    // Seldom near that much. But the console sends each picture at the rate it may use, so it is here sooner.
+    Quality(50000, R.string.quality_high, R.string.quality_high_detail),
 )
 
 open class MainActivity : Activity() {
@@ -66,6 +67,7 @@ open class MainActivity : Activity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        if (saved.getInt("kbps", 0) == 30000) saved.edit().putInt("kbps", 50000).apply()  // what "High" used to be
         speak()
         // The browser needs so much room that this may have been closed meanwhile.
         state?.getString("signing")?.let {

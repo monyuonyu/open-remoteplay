@@ -121,7 +121,7 @@ try_language() {
     done
     # Chosen with the controller alone, and closed with it.
     key DPAD_RIGHT; sleep 1; pad BUTTON_A; sleep 1
-    adb shell "run-as $app cat shared_prefs/console.xml" | grep -q 'name="kbps" value="30000"' || fail "the quality didn't change"
+    adb shell "run-as $app cat shared_prefs/console.xml" | grep -q 'name="kbps" value="50000"' || fail "the quality didn't change"
     screen 12-changed 0
     sleep 2
     panel_opens

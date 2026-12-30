@@ -18,7 +18,7 @@
     <string name="quality_least_detail">遊べるぎりぎりまで、自動で減らし続けます</string>
     <string name="quality_saver_detail">8 Mbps まで</string>
     <string name="quality_standard_detail">15 Mbps まで</string>
-    <string name="quality_high_detail">30 Mbps まで。家の中向き</string>
+    <string name="quality_high_detail">50 Mbps まで。家の中向き</string>
     <string name="play_away">外でも遊べるようにする</string>
     <string name="set_up_again">PS5 を登録し直す</string>
     <string name="controller_hint">コントローラーで、遊んでいる間に\nL1＋R1＋CREATE で画質を変える\nL1＋R1＋OPTIONS で終わる</string>

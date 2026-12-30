@@ -406,7 +406,7 @@ open class PlayActivity : Activity(), SurfaceHolder.Callback {
     }
 
     /** The console has come down to less than half of what it was allowed. */
-    private fun narrow(line: IntArray) = thrifty() == 0 && line[1] in 1 until bitRate() / 2
+    private fun narrow(line: IntArray) = thrifty() == 0 && line[1] in 1 until min(bitRate(), 30000) / 2
 
     private var began = 0  // the bit rate this session was started with, which it can't go beyond
     private var before = 0  // kilobytes in this session, when last looked at
