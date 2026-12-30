@@ -6,8 +6,18 @@
 
 --anywhere を付けると、外から遊ぶための許可ももらう。PS5 との仲立ちを頼み続けるのに要るので、
 このときだけは更新用の鍵を psn.json（本人だけが読める）に残し、登録済みの PS5 の一覧を確かめる。
+
+Finds the number of your PSN account, once. Open the address it prints, sign in on
+Sony's own page and paste the address you end up at. The number is shown on that page
+and kept in ~/.config/open-remoteplay/account.json. Passwords never pass through here.
 """
-import base64, html, http.server, json, os, pathlib, secrets, sys, urllib.error, urllib.parse, urllib.request
+import base64, html, http.server, json, locale, os, pathlib, secrets, sys, urllib.error, urllib.parse, urllib.request
+
+try:
+    locale.setlocale(locale.LC_ALL, "")
+except locale.Error:
+    pass
+JAPANESE = (locale.getlocale()[0] or "").lower().startswith("ja")
 
 # PS Remote Play（Windows 版）の値。公開されている chiaki-ng の道具と同じ。
 CLIENT = "ba495a24-818c-472b-b12d-ff231c1b5745:mvaiZkRsAsI1IBkY"
@@ -25,9 +35,13 @@ DEVICE = (json.loads(PSN.read_text()).get("device") if PSN.exists() else None) o
 LOGIN = f"{AUTH}/authorize?" + urllib.parse.urlencode({
     "service_entity": "urn:service-entity:psn", "response_type": "code",
     "client_id": CLIENT.split(":")[0], "redirect_uri": REDIRECT, "scope": SCOPE,
-    "request_locale": "ja_JP", "ui": "pr", "service_logo": "ps", "layout_type": "popup",
+    "request_locale": "ja_JP" if JAPANESE else "en_US", "ui": "pr", "service_logo": "ps", "layout_type": "popup",
     "smcid": "remoteplay", "prompt": "always", "PlatformPrivacyWs1": "minimal", **({"duid": DEVICE} if ANYWHERE else {})})
 PATH = "/" + secrets.token_urlsafe(16)
+
+
+def say(en, ja):
+    return ja if JAPANESE else en
 
 
 def call(url, data=None):
@@ -54,10 +68,10 @@ def consoles(token):
 def account_id(pasted):
     url = urllib.parse.urlsplit(pasted.strip())
     if f"{url.scheme}://{url.netloc}{url.path}" != REDIRECT:
-        raise ValueError("サインイン後の URL ではないようです")
+        raise ValueError(say("That isn't the address after signing in", "サインイン後の URL ではないようです"))
     code = urllib.parse.parse_qs(url.query).get("code", [""])[0]
     if not code:
-        raise ValueError("URL に code がありません")
+        raise ValueError(say("There's no code in the address", "URL に code がありません"))
     given = call(f"{AUTH}/token", urllib.parse.urlencode({
         "grant_type": "authorization_code", "code": code, "scope": SCOPE,
         "redirect_uri": REDIRECT}).encode())
@@ -83,7 +97,7 @@ class Page(http.server.BaseHTTPRequestHandler):
         pass
 
     def show(self, body, status=200):
-        data = f"<!doctype html><meta charset=utf-8><title>PSN の ID</title><body style='font:18px sans-serif;max-width:44em;margin:3em auto'>{body}".encode()
+        data = f"<!doctype html><meta charset=utf-8><title>PSN</title><body style='font:18px sans-serif;max-width:44em;margin:3em auto'>{body}".encode()
         self.send_response(status)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
@@ -91,32 +105,44 @@ class Page(http.server.BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def form(self, note=""):
-        self.show(f"""<h2>PSN のアカウント ID を調べる</h2>{note}
-<ol><li><a href="{html.escape(LOGIN)}" target=_blank rel=noreferrer>PSN のサインイン画面を開く</a>
-<li>サインインが終わり「redirect」とだけ出たら、アドレス欄の URL を全部コピー
-<li>ここに貼って送る</ol>
+        title, sign_in, copy, paste, find = say(
+            ("Find your PSN account number", "Open the PSN sign-in page",
+             "When you're signed in and it only says “redirect”, copy the whole address",
+             "Paste it here and send it", "Find the number"),
+            ("PSN のアカウント番号を調べる", "PSN のサインイン画面を開く",
+             "サインインが終わり「redirect」とだけ出たら、アドレス欄の URL を全部コピー",
+             "ここに貼って送る", "番号を調べる"))
+        self.show(f"""<h2>{title}</h2>{note}
+<ol><li><a href="{html.escape(LOGIN)}" target=_blank rel=noreferrer>{sign_in}</a>
+<li>{copy}
+<li>{paste}</ol>
 <form method=post><input name=url type=password autocomplete=off style='width:100%;font:inherit' autofocus>
-<p><button style='font:inherit'>ID を調べる</button></form>""")
+<p><button style='font:inherit'>{find}</button></form>""")
 
     def do_GET(self):
-        self.form() if self.path == PATH else self.show("ありません", 404)
+        self.form() if self.path == PATH else self.show("404", 404)
 
     def do_POST(self):
         size = int(self.headers.get("Content-Length", 0))
         if self.path != PATH or size > 10000:
-            return self.show("ありません", 404)
+            return self.show("404", 404)
         fields = urllib.parse.parse_qs(self.rfile.read(size).decode())
         try:
             value = account_id(fields.get("url", [""])[0])
         except urllib.error.HTTPError as e:
-            print(f"失敗: ソニーの返事 {e.code}", flush=True)
-            return self.form(f"<p><b>ソニー側で断られました（{e.code}）。サインインからやり直してください。</b>")
+            print(say(f"Failed: Sony answered {e.code}", f"失敗: ソニーの返事 {e.code}"), flush=True)
+            return self.form(f"<p><b>" + say(
+                f"Sony turned it down ({e.code}). Please sign in again.",
+                f"ソニー側で断られました（{e.code}）。サインインからやり直してください。") + "</b>")
         except (ValueError, KeyError, OSError) as e:
-            print(f"失敗: {type(e).__name__}", flush=True)
+            print(say("Failed: ", "失敗: ") + type(e).__name__, flush=True)
             return self.form(f"<p><b>{html.escape(str(e))}</b>")
         keep(OUT, {"psn_account_id": value})
-        self.show("<h2>できました</h2>このページは閉じて大丈夫です。")
-        print("保存しました", flush=True)
+        # Only here on the page: what's printed can end up in logs.
+        number = int.from_bytes(base64.b64decode(value), "little")
+        self.show(say(f"<h2>Done</h2>Your account number: <b>{number}</b><p>It's saved. The Fire TV app asks for it.",
+                      f"<h2>できました</h2>アカウント番号: <b>{number}</b><p>保存しました。Fire TV 版の登録で使います。"))
+        print(say("Saved", "保存しました"), flush=True)
         self.server.done = True
 
 
