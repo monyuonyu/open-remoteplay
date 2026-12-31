@@ -81,7 +81,7 @@ std::optional<std::string> Player::findConsole() {
     };
     SearchOptions known;
     known.targets = {settings_.address};
-    known.timeout = milliseconds(400);
+    known.timeout = milliseconds(2000);
     const auto giveUp = std::chrono::steady_clock::now() + seconds(60);
     bool woken = false;
     while (pause(milliseconds(0)) && std::chrono::steady_clock::now() < giveUp) {

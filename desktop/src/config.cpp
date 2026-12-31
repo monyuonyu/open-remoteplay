@@ -98,6 +98,11 @@ std::optional<Config> loadConfig() {
         !fill(c.console.mac, text::parseHex(field(json, "mac"))))
         return std::nullopt;
     c.id = field(json, "id");
+    // tools/register.py doesn't write it. It's the hardware address.
+    if (c.id.empty()) {
+        c.id = text::toHex({reinterpret_cast<const char*>(c.console.mac.data()), c.console.mac.size()});
+        for (auto& digit : c.id) if (digit >= 'a') digit = static_cast<char>(digit - 32);
+    }
     // The scripts write another alphabet as \u..., which isn't worth reading: the console says its name again.
     c.console.name = field(json, "name");
     if (c.console.name.find('\\') != std::string::npos) c.console.name.clear();

@@ -33,7 +33,7 @@ std::optional<std::string> buildWakeup(Model model, std::string_view registKey);
 std::optional<Console> parseReply(std::string_view packet, std::string_view address);
 
 struct SearchOptions {
-    // Where to ask. Empty means localTargets().
+    // Where to ask. Empty means localTargets(). A single one is asked more often, and its answer ends the search.
     std::vector<std::string> targets;
     std::chrono::milliseconds timeout{3000};
     uint16_t portOverride = 0;  // for tests

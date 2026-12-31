@@ -80,7 +80,9 @@ int main() {
     o.targets = {"127.0.0.1"};
     o.portOverride = ntohs(a.sin_port);
     o.timeout = std::chrono::milliseconds(900);
+    const auto began = std::chrono::steady_clock::now();
     const auto found = search(o);
+    CHECK(std::chrono::steady_clock::now() - began < std::chrono::milliseconds(850));  // not until the time is up
     CHECK(found.size() == 1 && found[0].address == "127.0.0.1");
     CHECK(wake(Model::PS5, "127.0.0.1", "1a2b3c4d", o.portOverride));
     for (int i = 0; i < 100 && !woken; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));

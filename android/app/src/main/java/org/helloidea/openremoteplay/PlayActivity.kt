@@ -246,7 +246,7 @@ open class PlayActivity : Activity(), SurfaceHolder.Callback {
         // On a mobile network alone there's no use in looking around at home.
         var home = canBeAtHome()
         while (!a.over && home) {
-            val c = Native.search(address, 500).map(::Found).firstOrNull { it.id == id }
+            val c = Native.search(address, 2000).map(::Found).firstOrNull { it.id == id }
                 ?: Native.search("", 2000).map(::Found).firstOrNull { it.id == id }
             if (c != null && c.address != address) {
                 address = c.address

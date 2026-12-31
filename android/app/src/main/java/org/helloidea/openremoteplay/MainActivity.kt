@@ -290,7 +290,7 @@ open class MainActivity : Activity() {
         val id = saved.getString("id", "")
         val address = saved.getString("address", "")!!
         thread {
-            val found = Native.search(address, 700).map(::Found).firstOrNull { it.id == id }
+            val found = Native.search(address, 1500).map(::Found).firstOrNull { it.id == id }
                 ?: Native.search("", 2000).map(::Found).firstOrNull { it.id == id }
             runOnUiThread {
                 if (isDestroyed || now != visit) return@runOnUiThread

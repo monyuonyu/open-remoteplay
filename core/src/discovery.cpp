@@ -176,6 +176,9 @@ std::vector<Console> search(const SearchOptions& options) {
     for (const auto& s : sockets) net::setOption(s.handle(), SO_BROADCAST, 1);
     Search searches[] = {{Model::PS5, sockets[0].handle()}, {Model::PS4, sockets[1].handle()}};
 
+    // The first packet to a console that's resting is easily lost, while the network still looks for it.
+    const bool one = targets.size() == 1;
+    const auto again = milliseconds(one ? 250 : 500);
     const auto deadline = Clock::now() + options.timeout;
     while (Clock::now() < deadline) {
         net::Poll polls[2];
@@ -183,7 +186,7 @@ std::vector<Console> search(const SearchOptions& options) {
             auto& s = searches[i];
             const auto now = Clock::now();
             // UDP can be lost, so ask everyone again until the time is up.
-            if (s.next == targets.size() && now - s.roundStart >= milliseconds(500)) s.next = 0;
+            if (s.next == targets.size() && now - s.roundStart >= again) s.next = 0;
             if (s.next == 0) s.roundStart = now;
             const auto message = buildSearch(s.model);
             const auto port = options.portOverride ? options.portOverride : discoveryPort(s.model);
@@ -212,6 +215,7 @@ std::vector<Console> search(const SearchOptions& options) {
                                            [&](const Console& c) { return c.id == console->id; });
             if (same == found.end()) found.push_back(std::move(*console));
             else *same = std::move(*console);
+            if (one) return found;
         }
     }
     return found;

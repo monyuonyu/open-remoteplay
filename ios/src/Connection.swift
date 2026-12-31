@@ -30,7 +30,7 @@ final class Connection: ObservableObject {
 /// Where it was the last time, else anywhere at home.
 func lookFor(_ saved: Saved) async -> RPConsole? {
     try? await apart {
-        RPRemote.search(at: saved.address, seconds: 0.7).first { $0.identifier == saved.identifier }
+        RPRemote.search(at: saved.address, seconds: 2).first { $0.identifier == saved.identifier }
             ?? RPRemote.search(at: "", seconds: 2).first { $0.identifier == saved.identifier }
     }
 }

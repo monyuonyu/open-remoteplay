@@ -436,7 +436,7 @@ void App::look() {
         std::vector<Console> found;
         auto it = found.end();
         try {
-            found = backend_.search(address, 700);
+            found = backend_.search(address, 1500);
             it = std::find_if(found.begin(), found.end(), same);
             if (it == found.end() && anywhere) {
                 found = backend_.search({}, 2000);
@@ -542,7 +542,7 @@ void App::registerConsole() {
         Config c{console.address, console.id, r.credentials};
         if (!console.name.empty()) c.console.name = console.name;
         if (c.id.empty())
-            for (const auto& f : backend_.search(console.address, 700)) c.id = f.id, c.console.name = f.name;
+            for (const auto& f : backend_.search(console.address, 1500)) c.id = f.id, c.console.name = f.name;
         return [this, c] {
             saveConfig(c);
             config_ = c;

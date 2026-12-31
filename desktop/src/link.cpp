@@ -65,7 +65,7 @@ bool Link::find() {
     bool woken = false;
     const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(60);
     for (;;) {
-        auto found = backend_.search(c.address, 500);
+        auto found = backend_.search(c.address, 2000);
         auto it = same(found);
         if (it == found.end() && plan_.elsewhere && !c.id.empty() && wait(0)) {
             found = backend_.search({}, 2000);
