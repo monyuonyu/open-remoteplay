@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
+#include <mutex>
 #include <stdexcept>
 
 #include "../../core/src/text.h"
@@ -57,6 +58,7 @@ Settings parse(const std::string& text) {
         if (name == "autoplay") s.autoplay = value == "1";
         if (name == "meter") s.meter = value == "1";
         if (name == "enough") text::parseWhole(value, s.enoughKbps);
+        if (name == "reach") text::parseWhole(value, s.reachKbps);
         if (name == "drop") text::parseWhole(value, s.dropOneIn);
     });
     if (key && !console.registKey.empty()) s.console = console;
@@ -69,12 +71,14 @@ std::optional<std::string> read(const std::string& path) {
     return std::string(std::istreambuf_iterator<char>(in), {});
 }
 
-}  // namespace
+std::mutex mutex;  // the screens and the player both use the file
 
-Settings loadSettings() {
+void save(const Settings& s);
+
+Settings load() {
     if (const auto setup = read(kSetup)) {
         const auto s = parse(*setup);
-        saveSettings(s);
+        save(s);
         log("took in the setup file; saved in " + folder());
         return s;
     }
@@ -82,7 +86,7 @@ Settings loadSettings() {
     return text ? parse(*text) : Settings{};
 }
 
-void saveSettings(const Settings& s) {
+void save(const Settings& s) {
     std::string out;
     const auto line = [&](const char* name, const std::string& value) {
         out += std::string(name) + ": " + value + "\n";
@@ -99,6 +103,7 @@ void saveSettings(const Settings& s) {
     if (s.autoplay) line("autoplay", "1");
     if (s.meter) line("meter", "1");
     if (s.enoughKbps) line("enough", std::to_string(s.enoughKbps));
+    if (s.reachKbps) line("reach", std::to_string(s.reachKbps));
     if (s.dropOneIn) line("drop", std::to_string(s.dropOneIn));
     // Written next to it and then renamed, so it's never left half done.
     const auto path = file(), draft = path + ".new";
@@ -108,6 +113,27 @@ void saveSettings(const Settings& s) {
     if (fd >= 0) ::close(fd);
     if (!ok || std::rename(draft.c_str(), path.c_str()) != 0)
         throw std::runtime_error(say("The settings couldn't be saved", "設定を保存できませんでした"));
+}
+
+}  // namespace
+
+std::string Settings::consoleId() const {
+    if (!console) return {};
+    auto id = hex(console->mac.data(), console->mac.size());
+    std::transform(id.begin(), id.end(), id.begin(), [](unsigned char c) { return std::toupper(c); });
+    return id;
+}
+
+Settings loadSettings() {
+    const std::lock_guard<std::mutex> lock(mutex);
+    return load();
+}
+
+void changeSettings(const std::function<void(Settings&)>& change) {
+    const std::lock_guard<std::mutex> lock(mutex);
+    auto s = load();
+    change(s);
+    save(s);
 }
 
 }  // namespace rp

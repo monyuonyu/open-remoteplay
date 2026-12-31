@@ -1,11 +1,11 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {ActivityIndicator, Animated, AppState, BackHandler, Image, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
+import {Animated, AppState, BackHandler, Dimensions, Image, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
 import {type GamepadEvent, useGamepadEventHandler} from '@amazon-devices/react-native-kepler';
 import {KeplerVideoSurfaceView} from '@amazon-devices/react-native-w3cmedia';
 import native, {type FoundConsole, type Saved} from 'remoteplay-native';
 
 import {language, words} from './words';
-import {applyEvent, Button, restingPad, wantsToLeave} from './pad';
+import {applyEvent, Button, restingPad, wantsMenu, wantsToLeave} from './pad';
 
 // The console sends each picture at the rate it's asked for, so a higher rate
 // also brings pictures sooner.
@@ -13,7 +13,8 @@ const qualities = [
   {name: 'least', label: words.least, detail: words.leastDetail, hevc: true, height: 720, fps: 60, bitrateKbps: 2000},
   {name: 'light', label: words.light, detail: words.lightDetail, hevc: true, height: 1080, fps: 60, bitrateKbps: 8000},
   {name: 'normal', label: words.normal, detail: words.normalDetail, hevc: true, height: 1080, fps: 60, bitrateKbps: 15000},
-  {name: 'high', label: words.high, detail: words.highDetail, hevc: true, height: 1080, fps: 60, bitrateKbps: 30000},
+  // As much as the line takes. The app finds out how much that is, see core/src/reach.h.
+  {name: 'high', label: words.high, detail: words.highDetail, hevc: true, height: 1080, fps: 60, bitrateKbps: 240000},
 ];
 type Quality = (typeof qualities)[number];
 const qualityNamed = (name: string): Quality => qualities.find((q) => q.name === name) ?? qualities[2];
@@ -65,9 +66,42 @@ const powers: Record<Power, {colour: string; text: string}> = {
   missing: {colour: '#969cb4', text: words.missing},
 };
 
-const Home = ({saved, quality, message, onPlay, onQuality, onMeter, onRegister}: {
+// Something is going on. The system's own mark for it can't be made to fit.
+const Busy = () => {
+  const light = useRef(new Animated.Value(0.25)).current;
+  useEffect(() => {
+    const to = (toValue: number) => Animated.timing(light, {toValue, duration: 600, useNativeDriver: true});
+    const pulse = Animated.loop(Animated.sequence([to(1), to(0.25)]));
+    pulse.start();
+    return () => pulse.stop();
+  }, [light]);
+  return (
+    <View style={[styles.mark, styles.ring, styles.now]}>
+      <Animated.View style={[styles.pulse, {opacity: light}]} />
+    </View>
+  );
+};
+
+const Qualities = ({quality, onQuality}: {quality: Quality; onQuality: (quality: Quality) => void}) => (
+  <>
+    <Text style={styles.soft}>{words.quality}</Text>
+    <View style={styles.track}>
+      {qualities.map((q) => (
+        <Choice key={q.name} kind="segment" chosen={q === quality} label={q.label} onPress={() => onQuality(q)} />
+      ))}
+    </View>
+    <Text style={styles.detail}>{quality.detail}</Text>
+  </>
+);
+
+const MeterChoice = ({meter, onMeter}: {meter: boolean; onMeter: () => void}) => (
+  <Choice kind="quiet" label={`${words.meter}: ${meter ? words.yes : words.no}`} onPress={onMeter} />
+);
+
+const Home = ({saved, quality, meter, message, onPlay, onQuality, onMeter, onRegister}: {
   saved: Saved;
   quality: Quality;
+  meter: boolean;
   message: string;
   onQuality: (quality: Quality) => void;
   onMeter: () => void;
@@ -75,17 +109,27 @@ const Home = ({saved, quality, message, onPlay, onQuality, onMeter, onRegister}:
   onRegister: () => void;
 }) => {
   const [power, setPower] = useState<Power>('looking');
+  const [name, setName] = useState(saved.console);
   useEffect(() => {
     if (!saved.registered) return undefined;
     let here = true;
-    native.searchConsoles()
-      .then((found) => {
-        const ours = found.find((c) => c.name === saved.console);
-        if (here) setPower(ours ? (ours.awake ? 'on' : 'asleep') : 'missing');
-      })
-      .catch(() => here && setPower('missing'));
+    let later: ReturnType<typeof setTimeout> | undefined;
+    const look = () => {
+      native.searchConsoles()
+        .catch((): FoundConsole[] => [])
+        .then((found) => {
+          if (!here) return;
+          const ours = found.find((c) => c.id === saved.id);
+          if (ours) setName(ours.name);
+          setPower(ours ? (ours.awake ? 'on' : 'asleep') : 'missing');
+          // On its way into rest mode it doesn't answer for a while.
+          if (!ours) later = setTimeout(look, 4000);
+        });
+    };
+    look();
     return () => {
       here = false;
+      if (later) clearTimeout(later);
     };
   }, [saved]);
 
@@ -106,7 +150,7 @@ const Home = ({saved, quality, message, onPlay, onQuality, onMeter, onRegister}:
     <Page>
       <View style={[styles.card, styles.columns]}>
         <View style={styles.column}>
-          <Text style={styles.title}>{saved.console || 'PS5'}</Text>
+          <Text style={styles.title}>{name || 'PS5'}</Text>
           <View style={styles.power}>
             <View style={[styles.dot, {backgroundColor: powers[power].colour}]} />
             <Text style={styles.soft}>{powers[power].text}</Text>
@@ -116,14 +160,8 @@ const Home = ({saved, quality, message, onPlay, onQuality, onMeter, onRegister}:
         </View>
         <View style={styles.between} />
         <View style={styles.column}>
-          <Text style={styles.soft}>{words.quality}</Text>
-          <View style={styles.track}>
-            {qualities.map((q) => (
-              <Choice key={q.name} kind="segment" chosen={q === quality} label={q.label} onPress={() => onQuality(q)} />
-            ))}
-          </View>
-          <Text style={styles.detail}>{quality.detail}</Text>
-          <Choice kind="quiet" label={`${words.meter}: ${saved.meter ? words.yes : words.no}`} onPress={onMeter} />
+          <Qualities quality={quality} onQuality={onQuality} />
+          <MeterChoice meter={meter} onMeter={onMeter} />
           <Choice kind="quiet" label={words.setUpAgain} onPress={onRegister} />
         </View>
       </View>
@@ -162,7 +200,7 @@ const Steps = ({names, now}: {names: string[]; now: number}) => (
     <Text style={styles.stepsTitle}>{words.connecting}</Text>
     {names.map((name, i) => (
       <View key={name} style={styles.step}>
-        {i === now ? <ActivityIndicator size="small" color="#7a96ff" style={styles.mark} /> : (
+        {i === now ? <Busy /> : (
           <View style={[styles.mark, styles.ring, i < now && styles.done]}>
             {i < now ? <View style={styles.tick} /> : null}
           </View>
@@ -252,7 +290,7 @@ const Register = ({onDone, onAccount}: {onDone: (message: string) => void; onAcc
     return (
       <Page>
         <Text style={styles.title}>{words.choose}</Text>
-        {consoles === null && !message ? <ActivityIndicator size="large" color="#fff" /> : null}
+        {consoles === null && !message ? <Busy /> : null}
         <Text style={styles.message}>
           {message || (consoles?.length === 0 ? words.noneFound : '')}
         </Text>
@@ -280,21 +318,35 @@ const Register = ({onDone, onAccount}: {onDone: (message: string) => void; onAcc
 
 const firstSteps = [words.find, words.connect, words.picture];
 
-// Over the game, after a press of Back. The game goes on behind it.
-const Menu = ({onKeep, onStop, onRest}: {onKeep: () => void; onStop: () => void; onRest: () => void}) => (
+// Over the game. It goes on behind this.
+const Menu = ({quality, meter, onQuality, onMeter, onKeep, onStop, onRest}: {
+  quality: Quality;
+  meter: boolean;
+  onQuality: (quality: Quality) => void;
+  onMeter: () => void;
+  onKeep: () => void;
+  onStop: () => void;
+  onRest: () => void;
+}) => (
   <View style={[StyleSheet.absoluteFill, styles.shade]}>
     <View style={styles.menu}>
       <Choice first label={words.keep} onPress={onKeep} />
+      <View style={styles.settings}>
+        <Qualities quality={quality} onQuality={onQuality} />
+        <MeterChoice meter={meter} onMeter={onMeter} />
+      </View>
       <Choice label={words.stop} onPress={onStop} />
       <Choice label={words.rest} onPress={onRest} />
     </View>
   </View>
 );
 
-const Game = ({quality, meter, menu, onMenu, onLeave, lastCircle}: {
+const Game = ({quality, meter, menu, onQuality, onMeter, onMenu, onLeave, lastCircle}: {
   quality: Quality;
   meter: boolean;
   menu: boolean;
+  onQuality: (quality: Quality) => void;
+  onMeter: () => void;
   onMenu: (shown: boolean) => void;
   onLeave: (message: string) => void;
   lastCircle: React.MutableRefObject<number>;
@@ -320,10 +372,25 @@ const Game = ({quality, meter, menu, onMenu, onLeave, lastCircle}: {
     native.stop().finally(() => onLeave(message));
   }, [onLeave]);
 
+  // Not a dependency of anything below: a new one mustn't make a new surface.
+  const wanted = useRef(quality);
   const play = useCallback(() => {
-    if (surface.current && !left.current)
-      native.play(surface.current, quality.hevc, quality.height, quality.fps, quality.bitrateKbps);
-  }, [quality]);
+    const q = wanted.current;
+    if (surface.current && !left.current) native.play(surface.current, q.hevc, q.height, q.fps, q.bitrateKbps);
+  }, []);
+
+  // Connects anew. The last picture stays meanwhile.
+  const renew = useCallback(() => {
+    data.current.renewed = Date.now();
+    setAdjusting(true);
+    native.stop().then(play);
+  }, [play]);
+
+  useEffect(() => {
+    if (wanted.current === quality) return;
+    wanted.current = quality;
+    renew();
+  }, [quality, renew]);
 
   useEffect(() => {
     native.setListener((type, text, values) => {
@@ -348,14 +415,12 @@ const Game = ({quality, meter, menu, onMenu, onLeave, lastCircle}: {
         const total = (d.earlier + values.kilobytes) / 1000;
         d.latest = values.kilobytes;
         setUse(`${values.mbps.toFixed(1)} Mbps ・ ${total < 1000 ? `${Math.floor(total)} MB` : `${(total / 1000).toFixed(2)} GB`}`);
-        // The least goes its own way. The others: down to less than half of what was allowed.
-        if (values.target > 0) setNarrow(quality.name !== 'least' && values.target < quality.bitrateKbps / 2);
-        // Now and then a scene wants more than the console gives by itself. The last picture stays meanwhile.
-        if (values.stuck && Date.now() - d.renewed > 120000) {
-          d.renewed = Date.now();
-          setAdjusting(true);
-          native.stop().then(play);
-        }
+        // The least goes its own way. The others: down to less than half of what was allowed,
+        // or of what already makes a good picture.
+        const q = wanted.current;
+        if (values.target > 0) setNarrow(q.name !== 'least' && values.target < Math.min(q.bitrateKbps, 30000) / 2);
+        // Now and then a scene wants more than the console gives by itself.
+        if (values.stuck && Date.now() - d.renewed > 120000) renew();
       }
       if (type !== 'ended') return;
       if (values.retry && retries.current < maxRetries) {
@@ -392,7 +457,7 @@ const Game = ({quality, meter, menu, onMenu, onLeave, lastCircle}: {
       back.remove();
       state.remove();
     };
-  }, [lastCircle, leave, onMenu, play, quality]);
+  }, [lastCircle, leave, onMenu, play, renew]);
 
   // Made once: it must not be touched while the picture is on it.
   const picture = useMemo(() => (
@@ -422,6 +487,13 @@ const Game = ({quality, meter, menu, onMenu, onLeave, lastCircle}: {
       )}
       {menu ? (
         <Menu
+          quality={quality}
+          meter={meter}
+          onQuality={(next) => {
+            onMenu(false);
+            onQuality(next);
+          }}
+          onMeter={onMeter}
           onKeep={() => onMenu(false)}
           onStop={() => leave('')}
           onRest={() => {
@@ -437,7 +509,7 @@ const Game = ({quality, meter, menu, onMenu, onLeave, lastCircle}: {
 export const App = () => {
   const [saved, setSaved] = useState<Saved>(() => {
     native.setLanguage(language);
-    native.note(`language ${language}`);
+    native.note(`language ${language}, screen ${Dimensions.get('window').width}x${Dimensions.get('window').height}`);
     return native.load();
   });
   const [page, setPage] = useState<'home' | 'account' | 'register' | 'game'>(
@@ -446,10 +518,22 @@ export const App = () => {
   const [message, setMessage] = useState('');
   const [quality, setQuality] = useState(() => qualityNamed(saved.quality));
 
+  const [meter, setMeter] = useState(saved.meter);
+  const chooseQuality = (next: Quality) => {
+    setQuality(next);
+    native.saveQuality(next.name);
+  };
+  const switchMeter = () => {
+    setMeter(!meter);
+    native.saveMeter(!meter);
+  };
+
   const goHome = useCallback((text: string) => {
     setSaved(native.load());
     setMessage(text);
     setMenu(false);
+    setHeld(false);
+    holding.current = false;
     setPage('home');
   }, []);
 
@@ -459,7 +543,10 @@ export const App = () => {
   const lastCircle = useRef(0);
   const seen = useRef(new Set<string>());
   const [menu, setMenu] = useState(false);
-  const inGame = page === 'game' && !menu;  // the menu is for the controller to move around in
+  // The buttons that opened the menu are still down. Let through, their release would press what's in it.
+  const [held, setHeld] = useState(false);
+  const holding = useRef(false);
+  const inGame = page === 'game' && (!menu || held);  // the menu is for the controller to move around in
   const leaveGame = useRef(goHome);
   leaveGame.current = goHome;
   const {setEnabled} = useGamepadEventHandler(useCallback((event: GamepadEvent) => {
@@ -476,11 +563,24 @@ export const App = () => {
     // eslint-disable-next-line no-bitwise
     if (next.buttons & Button.circle) lastCircle.current = Date.now();
     pad.current = next;
+    if (holding.current) {
+      lastCircle.current = Date.now();  // Vega may take one of them for the back button
+      if (next.buttons !== 0) return;
+      holding.current = false;
+      setTimeout(() => setHeld(false), 200);
+      return;
+    }
+    if (wantsMenu(next)) {
+      holding.current = true;
+      setHeld(true);
+      setMenu(true);
+      return;
+    }
     native.setPad(next.buttons, next.l2, next.r2, next.leftX, next.leftY, next.rightX, next.rightY);
     if (wantsToLeave(next)) native.stop().finally(() => leaveGame.current(''));
   }, []));
   useEffect(() => {
-    pad.current = restingPad;
+    if (!holding.current) pad.current = restingPad;
     if (menu) native.setPad(0, 0, 0, 0, 0, 0, 0);  // nothing stays held down in the game
     setEnabled(inGame);
   }, [inGame, menu, setEnabled]);
@@ -494,7 +594,20 @@ export const App = () => {
     return () => back.remove();
   }, [goHome, page]);
 
-  if (page === 'game') return <Game quality={quality} meter={saved.meter} menu={menu} onMenu={setMenu} onLeave={goHome} lastCircle={lastCircle} />;
+  if (page === 'game') {
+    return (
+      <Game
+        quality={quality}
+        meter={meter}
+        menu={menu}
+        onQuality={chooseQuality}
+        onMeter={switchMeter}
+        onMenu={setMenu}
+        onLeave={goHome}
+        lastCircle={lastCircle}
+      />
+    );
+  }
   if (page === 'account') {
     return (
       <Account
@@ -510,22 +623,29 @@ export const App = () => {
     <Home
       saved={saved}
       quality={quality}
+      meter={meter}
       message={message}
       onPlay={() => setPage('game')}
-      onQuality={(next) => {
-        setQuality(next);
-        native.saveQuality(next.name);
-      }}
-      onMeter={() => {
-        native.saveMeter(!saved.meter);
-        setSaved(native.load());
-      }}
+      onQuality={chooseQuality}
+      onMeter={switchMeter}
       onRegister={() => setPage(saved.account ? 'register' : 'account')}
     />
   );
 };
 
-const styles = StyleSheet.create({
+// All sizes below are for a screen 1920 wide. The system counts its own way: on a stick it's 960.
+const unit = (Dimensions.get('window').width || 960) / 1920;
+const notSizes = new Set(['flex', 'opacity', 'fontWeight']);
+const sized = <T extends Record<string, object>>(all: T): T =>
+  Object.fromEntries(Object.entries(all).map(([name, style]) => [
+    name,
+    Object.fromEntries(Object.entries(style).map(([key, value]) => [
+      key,
+      typeof value === 'number' && !notSizes.has(key) ? value * unit : value,
+    ])),
+  ])) as T;
+
+const styles = StyleSheet.create(sized({
   game: {flex: 1, backgroundColor: '#000'},
   page: {flex: 1, backgroundColor: '#0b1020', alignItems: 'center', justifyContent: 'center'},
   waiting: {backgroundColor: '#0b1020', alignItems: 'center', justifyContent: 'center'},
@@ -576,13 +696,16 @@ const styles = StyleSheet.create({
   later: {color: 'rgba(214,220,245,0.55)'},
   mark: {width: 44, height: 44, alignItems: 'center', justifyContent: 'center'},
   ring: {borderRadius: 22, borderWidth: 4, borderColor: 'rgba(255,255,255,0.25)'},
+  now: {borderColor: '#7a96ff'},
+  pulse: {width: 20, height: 20, borderRadius: 10, backgroundColor: '#7a96ff'},
   done: {backgroundColor: '#5ee2a0', borderColor: '#5ee2a0'},
   tick: {
     width: 11, height: 20, marginTop: -5, borderRightWidth: 4, borderBottomWidth: 4, borderColor: '#0c1022',
     transform: [{rotate: '45deg'}],
   },
   shade: {backgroundColor: 'rgba(5,8,20,0.6)', alignItems: 'center', justifyContent: 'center'},
-  menu: {backgroundColor: 'rgba(20,26,54,0.96)', borderRadius: 44, padding: 36},
+  menu: {backgroundColor: 'rgba(20,26,54,0.96)', borderRadius: 44, padding: 36, width: 900},
+  settings: {marginHorizontal: 10, marginVertical: 18},
   meter: {position: 'absolute', left: 24, top: 14, color: 'rgba(255,255,255,0.85)', fontSize: 22},
   long: {width: 1200, lineHeight: 42},
   account: {color: '#fff', fontSize: 52, letterSpacing: 4, marginVertical: 12},
@@ -592,4 +715,4 @@ const styles = StyleSheet.create({
     borderLeftColor: 'transparent', borderRightColor: 'transparent',
   },
   walls: {width: 18, height: 11},
-});
+}));

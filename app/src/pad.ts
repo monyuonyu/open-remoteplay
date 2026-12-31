@@ -106,3 +106,8 @@ export const applyEvent = (pad: Pad, event: GamepadEvent): Pad => {
 const leaving = Button.l1 | Button.r1 | Button.options;
 /** Held together, these leave the game, for when the remote isn't at hand. */
 export const wantsToLeave = (pad: Pad) => (pad.buttons & leaving) === leaving;
+
+// CREATE stands in for the touchpad, see above.
+const menu = Button.l1 | Button.r1 | Button.touchpad;
+/** Held together, these open the menu over the game. */
+export const wantsMenu = (pad: Pad) => (pad.buttons & menu) === menu;

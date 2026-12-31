@@ -189,7 +189,7 @@
  "This program never sees your password. Only the number of your account is kept.": "此程式看不到您的密碼。只保存帳號編號。",
  "This time {1}": "本次 {1}",
  "To come": "等待中",
- "To end a game, press Back on the remote, or L1 + R1 + OPTIONS on the controller": "要結束遊玩，請按遙控器的返回鍵，或控制器的 L1 + R1 + OPTIONS",
+ "While playing, Back on the remote or L1 + R1 + CREATE on the controller opens the menu. L1 + R1 + OPTIONS stops": "遊玩時，按遙控器的返回鍵或控制器的 L1 + R1 + CREATE 開啟選單，L1 + R1 + OPTIONS 結束",
  "Touchpad": "觸控板",
  "Touchpad (swipe · double-tap to press)": "觸控板（滑動 · 點兩下為按下）",
  "Touchpad (swipe, or tap twice to press)": "觸控板（滑動，點兩下為按下）",

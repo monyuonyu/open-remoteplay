@@ -189,7 +189,7 @@
  "This program never sees your password. Only the number of your account is kept.": "이 프로그램은 비밀번호를 볼 수 없습니다. 계정 번호만 저장합니다.",
  "This time {1}": "이번에 {1}",
  "To come": "대기 중",
- "To end a game, press Back on the remote, or L1 + R1 + OPTIONS on the controller": "게임을 끝내려면 리모컨의 뒤로 버튼이나 컨트롤러의 L1 + R1 + OPTIONS를 누르세요",
+ "While playing, Back on the remote or L1 + R1 + CREATE on the controller opens the menu. L1 + R1 + OPTIONS stops": "플레이 중 리모컨의 뒤로 버튼이나 컨트롤러의 L1 + R1 + CREATE로 메뉴 열기, L1 + R1 + OPTIONS로 종료",
  "Touchpad": "터치패드",
  "Touchpad (swipe · double-tap to press)": "터치패드(밀기 · 두 번 탭하면 누르기)",
  "Touchpad (swipe, or tap twice to press)": "터치패드(밀기, 두 번 탭하면 누르기)",

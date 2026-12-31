@@ -8,7 +8,6 @@
 #include <cstdio>
 #include <fstream>
 
-#include "../../core/src/text.h"
 #include "log.h"
 #include "rp/discovery.h"
 #include "rp/language.h"
@@ -56,10 +55,11 @@ Player::~Player() {
     condition_.notify_all();
     if (thread_.joinable()) thread_.join();
     if (!learned_) return;
-    auto s = loadSettings();  // others may have changed meanwhile
-    s.enoughKbps = settings_.enoughKbps;
     try {
-        saveSettings(s);
+        changeSettings([&](Settings& s) {
+            s.enoughKbps = settings_.enoughKbps;
+            s.reachKbps = settings_.reachKbps;
+        });
     } catch (const std::exception& e) {
         log(e.what());
     }
@@ -71,9 +71,8 @@ bool Player::pause(milliseconds time) {
 }
 
 std::optional<std::string> Player::findConsole() {
-    // The console's ID is its hardware address. Its network address can change.
-    auto id = text::toHex({reinterpret_cast<const char*>(settings_.console->mac.data()), 6});
-    std::transform(id.begin(), id.end(), id.begin(), [](unsigned char c) { return std::toupper(c); });
+    // Its network address can change, and so can its name.
+    const auto id = settings_.consoleId();
     const auto look = [&](const SearchOptions& options) -> std::optional<Console> {
         for (const auto& c : search(options))
             if (c.id == id) return c;
@@ -90,7 +89,7 @@ std::optional<std::string> Player::findConsole() {
         if (c && c->state == PowerState::Ready) {
             if (c->address != settings_.address) {
                 settings_.address = c->address;
-                saveSettings(settings_);
+                changeSettings([&](Settings& s) { s.address = c->address; });
             }
             // Just woken, it answers before it's ready to stream.
             if (woken && !pause(seconds(2))) return std::nullopt;
@@ -169,7 +168,7 @@ void Player::reportTimes() {
                   (unsigned long long)(s.restored - last_.restored),
                   (unsigned long long)(s.packetsLost - std::min(s.packetsLost, last_.packetsLost)), a.played,
                   a.queuedMs, a.outputMs, a.concealed, a.dropped, a.underruns);
-    log(line);
+    log(line + (" | target " + std::to_string(s.targetKbps / 1000) + " next " + std::to_string(s.nextKbps / 1000)));
     if (++reports_ % 10 == 0) {
         const auto now = threadTimes();
         std::vector<std::pair<uint64_t, std::string>> used;
@@ -191,6 +190,10 @@ void Player::reportTimes() {
                         {"kilobytes", double(s.bytes) / 1000}, {"stuck", s.stuck ? 1. : 0.}});
     if (s.enoughKbps && s.enoughKbps != settings_.enoughKbps) {
         settings_.enoughKbps = s.enoughKbps;  // saved when the session ends
+        learned_ = true;
+    }
+    if (s.nextKbps && s.nextKbps != settings_.reachKbps) {
+        settings_.reachKbps = s.nextKbps;
         learned_ = true;
     }
     last_ = s;

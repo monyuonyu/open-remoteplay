@@ -6,6 +6,7 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <functional>
 #include <mutex>
 #include <optional>
 #include <stdexcept>
@@ -38,6 +39,17 @@ tm::Promise inBackground(F work) {
 
 int16_t stick(double v) { return static_cast<int16_t>(std::lround(std::clamp(v, -1.0, 1.0) * 32767)); }
 uint8_t trigger(double v) { return static_cast<uint8_t>(std::lround(std::clamp(v, 0.0, 1.0) * 255)); }
+
+// Saves a change. If that fails, it still holds on the screen until the app closes.
+bool keep(const std::function<void(Settings&)>& change) {
+    try {
+        changeSettings(change);
+        return true;
+    } catch (const std::exception& e) {
+        log(e.what());
+        return false;
+    }
+}
 
 }  // namespace
 
@@ -98,6 +110,7 @@ tm::JSObject RemotePlay::load() {
     const auto s = loadSettings();
     out["account"] = s.account.has_value();
     out["console"] = s.console ? s.console->name : std::string();
+    out["id"] = s.consoleId();
     out["registered"] = s.console.has_value();
     out["autoplay"] = s.autoplay;
     out["quality"] = s.quality;
@@ -113,40 +126,21 @@ void RemotePlay::setLanguage(std::string name) {
 bool RemotePlay::saveAccount(std::string number) {
     uint64_t value = 0;
     if (!text::parseWhole(std::string_view(number), value) || value == 0) return false;
-    auto s = loadSettings();
     AccountId id{};
     for (auto& byte : id) {  // the console takes it with the lowest byte first
         byte = static_cast<uint8_t>(value);
         value >>= 8;
     }
-    s.account = id;
-    try {
-        saveSettings(s);
-    } catch (const std::exception& e) {
-        log(e.what());
-        return false;
-    }
-    return true;
+    return keep([&](Settings& s) { s.account = id; });
 }
 
 void RemotePlay::saveMeter(bool on) {
-    auto s = loadSettings();
-    s.meter = on;
-    try {
-        saveSettings(s);
-    } catch (const std::exception& e) {
-        log(e.what());
-    }
+    log(std::string("always show data use: ") + (on ? "yes" : "no"));
+    keep([&](Settings& s) { s.meter = on; });
 }
 
 void RemotePlay::saveQuality(std::string name) {
-    auto s = loadSettings();
-    s.quality = std::move(name);
-    try {
-        saveSettings(s);
-    } catch (const std::exception& e) {
-        log(e.what());  // it holds until the app closes
-    }
+    keep([&](Settings& s) { s.quality = name; });
 }
 
 void RemotePlay::note(std::string text) { log("app: " + text); }
@@ -162,6 +156,7 @@ tm::Promise RemotePlay::searchConsoles() {
         for (const auto& c : search()) {
             if (c.model != Model::PS5) continue;
             tm::JSObject o;
+            o["id"] = c.id;
             o["name"] = c.name;
             o["address"] = c.address;
             o["awake"] = c.state == PowerState::Ready;
@@ -173,20 +168,20 @@ tm::Promise RemotePlay::searchConsoles() {
 
 tm::Promise RemotePlay::registerConsole(std::string address, std::string pin) {
     return inBackground([address, pin](tm::Promise& promise) {
-        auto s = loadSettings();
+        const auto s = loadSettings();
         if (!s.account)
             throw std::runtime_error(say("Enter your PSN account number first", "先に PSN のアカウント番号を入れてください"));
         const auto r = registerWith(address, *s.account, pin);
         if (r.error != RegisterError::None) throw std::runtime_error(describe(r.error));
-        s.console = r.credentials;
-        s.address = address;
-        saveSettings(s);
+        changeSettings([&](Settings& now) {
+            now.console = r.credentials;
+            now.address = address;
+        });
         promise.resolve(true);
     });
 }
 
 void RemotePlay::play(std::string window, bool hevc, double height, double fps, double bitrateKbps) {
-    log("play on surface " + window + " at " + std::to_string(int(bitrateKbps)) + " kbps");
     shared_->stop();
     const auto s = loadSettings();
     if (!s.console) {
@@ -199,12 +194,16 @@ void RemotePlay::play(std::string window, bool hevc, double height, double fps, 
     stream.width = stream.height * 16 / 9;
     stream.fps = static_cast<unsigned>(fps);
     stream.limit(static_cast<unsigned>(bitrateKbps));
+    // The best there is: begin with what this line took the last time. The very first time begin low.
+    // Begun with the most, a stick's Wi-Fi lost so much that the first ten seconds were hardly a picture.
+    if (stream.bitrateKbps == StreamSettings::kMostKbps) stream.limit(s.reachKbps ? s.reachKbps : 30000);
     if (stream.bitrateKbps <= StreamSettings::kLeastKbps) {
         stream.thrifty = true;
         stream.enoughKbps = s.enoughKbps;
         stream.bitrateKbps = s.enoughKbps ? std::clamp(s.enoughKbps * 23 / 20, 1200u, 3500u) : 2500;
     }
     stream.dropOneIn = s.dropOneIn;
+    log("play on surface " + window + " at " + std::to_string(stream.bitrateKbps) + " kbps");
     // Weakly held: the player belongs to what it reports to.
     const std::weak_ptr<Shared> weak = shared_;
     auto player = std::make_unique<Player>(

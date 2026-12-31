@@ -1,4 +1,4 @@
-import {applyEvent, Button, type Pad, restingPad, wantsToLeave} from '../src/pad';
+import {applyEvent, Button, type Pad, restingPad, wantsMenu, wantsToLeave} from '../src/pad';
 
 const key = (eventType: string, eventKeyAction: number, vendorId?: number) =>
   ({eventType, eventKeyAction, deviceIdentifier: {vendorId}}) as never;
@@ -34,4 +34,10 @@ test('L1, R1 and OPTIONS together leave the game', () => {
   const two = after(key('btn_tl', 0), key('btn_tr', 0));
   expect(wantsToLeave(two)).toBe(false);
   expect(wantsToLeave(applyEvent(two, key('btn_start', 0)))).toBe(true);
+});
+
+test('L1, R1 and CREATE together open the menu', () => {
+  const two = after(key('btn_tl', 0), key('btn_tr', 0));
+  expect(wantsMenu(two)).toBe(false);
+  expect(wantsMenu(applyEvent(two, key('btn_select', 0)))).toBe(true);
 });

@@ -5,12 +5,15 @@ export interface Saved {
   account: boolean;
   registered: boolean;
   console: string;
+  /** Which console it is, whatever it's called now. */
+  id: string;
   autoplay: boolean;
   quality: string;
   meter: boolean;
 }
 
 export interface FoundConsole {
+  id: string;
   name: string;
   address: string;
   awake: boolean;
