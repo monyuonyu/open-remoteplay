@@ -98,6 +98,7 @@
     <string name="adjusting_quality">画質を整えています…</string>
     <string name="hide">隠す</string>
     <string name="stop_playing">遊ぶのを終わる</string>
+    <string name="rest_and_stop">PS5 をスタンバイにして終わる</string>
     <string name="touchpad">タッチパッド（なぞる・2回たたいて押す）</string>
 
     <string name="psn_unreachable">PSN につながりません。通信を確かめてください</string>

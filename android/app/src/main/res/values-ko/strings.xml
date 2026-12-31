@@ -91,6 +91,7 @@
     <string name="adjusting_quality">화질 조정 중…</string>
     <string name="hide">숨기기</string>
     <string name="stop_playing">플레이 종료</string>
+    <string name="rest_and_stop">PS5를 대기 모드로 전환하고 종료</string>
     <string name="touchpad">터치패드(밀기 · 두 번 탭하면 누르기)</string>
     <string name="psn_unreachable">PSN에 연결할 수 없습니다. 연결을 확인하세요</string>
     <string name="psn_refused">PSN이 거부했습니다(%1$d)</string>

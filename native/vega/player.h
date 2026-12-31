@@ -24,6 +24,7 @@ public:
     Player(Settings settings, StreamSettings stream, int64_t window, Emit emit);
     ~Player() override;
     void setPad(const PadState& pad);
+    void rest();  // the console goes into rest mode when this ends
 
 private:
     void run();

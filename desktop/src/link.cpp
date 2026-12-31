@@ -140,6 +140,11 @@ void Link::setPad(const PadState& pad) {
     if (stream_) stream_->setPad(pad);
 }
 
+void Link::restAtTheEnd() {
+    const std::lock_guard<std::mutex> lock(streamMutex_);
+    if (stream_) stream_->restAtTheEnd();
+}
+
 void Link::limit(unsigned kbps) {
     const std::lock_guard<std::mutex> lock(streamMutex_);
     if (stream_) stream_->limit(kbps);

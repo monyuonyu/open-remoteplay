@@ -25,6 +25,7 @@ public:
     tm::Promise searchConsoles();
     tm::Promise registerConsole(std::string address, std::string pin);
     void play(std::string window, bool hevc, double height, double fps, double bitrateKbps);
+    void restAtTheEnd();
     tm::Promise stop();
     void setPad(double buttons, double l2, double r2, double leftX, double leftY, double rightX,
                 double rightY);

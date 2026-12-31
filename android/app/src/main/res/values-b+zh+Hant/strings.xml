@@ -91,6 +91,7 @@
     <string name="adjusting_quality">正在調整畫質…</string>
     <string name="hide">隱藏</string>
     <string name="stop_playing">結束遊玩</string>
+    <string name="rest_and_stop">讓 PS5 進入休息模式並結束</string>
     <string name="touchpad">觸控板（滑動 · 點兩下為按下）</string>
     <string name="psn_unreachable">無法連線到 PSN。請檢查網路</string>
     <string name="psn_refused">PSN 拒絕了要求（%1$d）</string>

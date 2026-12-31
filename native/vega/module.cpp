@@ -61,6 +61,10 @@ struct RemotePlay::Shared {
             log(std::string("listener: ") + e.what());
         }
     }
+    void rest() {
+        const std::lock_guard<std::mutex> lock(playerMutex);
+        if (player) player->rest();
+    }
     void stop() {
         std::unique_ptr<Player> old;
         {
@@ -84,6 +88,7 @@ void RemotePlay::aggregateMethods(tm::MethodAggregator<tm::KeplerTurboModule>& m
     m.addMethod("searchConsoles", &RemotePlay::searchConsoles);
     m.addMethod("registerConsole", &RemotePlay::registerConsole);
     m.addMethod("play", &RemotePlay::play);
+    m.addMethod("restAtTheEnd", &RemotePlay::restAtTheEnd);
     m.addMethod("stop", &RemotePlay::stop);
     m.addMethod("setPad", &RemotePlay::setPad);
 }
@@ -210,6 +215,8 @@ void RemotePlay::play(std::string window, bool hevc, double height, double fps, 
     const std::lock_guard<std::mutex> lock(shared_->playerMutex);
     shared_->player = std::move(player);
 }
+
+void RemotePlay::restAtTheEnd() { shared_->rest(); }
 
 tm::Promise RemotePlay::stop() {
     return inBackground([shared = shared_](tm::Promise& promise) {

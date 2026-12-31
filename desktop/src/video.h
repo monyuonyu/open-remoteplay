@@ -49,6 +49,7 @@ private:
     Picture newest_;
     bool running_ = true, needsKeyframe_ = false;
     unsigned refused_ = 0;
+    unsigned without_ = 0;  // how many went in since a picture came out; only for the thread
     std::thread thread_;
 };
 

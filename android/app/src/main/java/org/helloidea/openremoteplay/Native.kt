@@ -43,6 +43,7 @@ object Native {
     external fun limit(player: Long, kbps: Int)  // only downwards
     /** Takes the picture off its surface, which is about to go. Quick, unlike [stop], which still has to come. */
     external fun letGo(player: Long)
+    external fun rest(player: Long)
     external fun stop(player: Long)
     external fun setPad(player: Long, buttons: Int, l2: Int, r2: Int, sticks: IntArray, fingers: IntArray)
 }

@@ -102,6 +102,9 @@ The file isn't signed: sign it with your own Apple account, with a tool such as 
 **L1 + R1 + OPTIONS** on the controller ends the game on the Fire TV, Android and iOS. On a computer it opens the
 panel, F1 does too, and Esc stops; "Keys" on its first screen shows how to play with the keyboard.
 
+To leave the PS5 in rest mode as you stop, open the panel (on the Fire TV, press Back on the remote) and choose
+*Put the PS5 in rest mode and stop*.
+
 ## When something doesn't work
 
 - **No PS5 found.** Both have to be on the same network, and not on a guest network. Turn on the PS5: resting

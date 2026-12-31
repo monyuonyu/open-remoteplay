@@ -144,6 +144,11 @@ void Player::setPad(const PadState& pad) {
     if (session_) session_->setPad(pad);
 }
 
+void Player::rest() {
+    // Set once, before the first event that lets a controller through.
+    if (session_) session_->restAtTheEnd();
+}
+
 void Player::reportTimes() {
     if (!session_) return;
     const auto s = session_->statistics();

@@ -91,6 +91,7 @@
     <string name="adjusting_quality">Qualität wird angepasst …</string>
     <string name="hide">Ausblenden</string>
     <string name="stop_playing">Spiel beenden</string>
+    <string name="rest_and_stop">PS5 in den Ruhemodus versetzen und beenden</string>
     <string name="touchpad">Touchpad (wischen · doppelt tippen zum Drücken)</string>
     <string name="psn_unreachable">PSN nicht erreichbar. Prüfe die Verbindung</string>
     <string name="psn_refused">PSN hat abgelehnt (%1$d)</string>

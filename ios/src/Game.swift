@@ -26,7 +26,7 @@ struct Game: View {
                 if player.showsPanel {
                     LinePanel(reading: player.reading, kbps: player.saved.kbps, always: Binding(
                         get: { player.saved.meter == true }, set: { player.showMeter($0) }),
-                        choose: { player.change($0) }, end: { player.leave() }).padding(.top, top)
+                        choose: { player.change($0) }, end: { player.leave() }, rest: { player.rest() }).padding(.top, top)
                 }
                 if player.steps.shown { StepsView(steps: player.steps, again: { player.again() }, back: { player.leave() }) }
                 if let words = player.badge { Badge(words: words).padding(.top, top).allowsHitTesting(false).transition(.opacity) }

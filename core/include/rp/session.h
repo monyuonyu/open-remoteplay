@@ -147,12 +147,14 @@ public:
     // Lowers what the pictures may take, without interrupting them. More than the
     // session began with takes a new session.
     void limit(unsigned kbps);
-    void sleepConsole();  // puts the console into rest mode, which ends the session
+    // stop() will put the console into rest mode first, which can take it three seconds.
+    void restAtTheEnd() { rest_ = true; }
     Statistics statistics() const;
 
 private:
     class Loop;
     std::unique_ptr<Loop> loop_;
+    std::atomic<bool> rest_{false};
     std::thread thread_;
 };
 

@@ -44,7 +44,7 @@ struct LinePanel: View {
     let reading: Reading
     let kbps: Int
     @Binding var always: Bool
-    let choose: (Quality) -> Void, end: () -> Void
+    let choose: (Quality) -> Void, end: () -> Void, rest: () -> Void
 
     var body: some View {
         VStack(spacing: 10) {
@@ -64,6 +64,10 @@ struct LinePanel: View {
                         .background(Capsule().fill(.white.opacity(0.14)))
                 }.buttonStyle(.plain)
             }
+            Button(action: rest) {
+                Text(say("Put the PS5 in rest mode and stop")).font(.system(size: 14, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                    .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 36).background(Capsule().fill(.white.opacity(0.14)))
+            }.buttonStyle(.plain)
         }
         .foregroundColor(Look.ink).padding(14).frame(width: 400)
         .background(RoundedRectangle(cornerRadius: 24).fill(Look.rgb(12, 16, 34, 0.78)))

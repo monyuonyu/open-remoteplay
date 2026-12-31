@@ -68,6 +68,7 @@ typedef NS_ENUM(NSInteger, RPEvent) { RPEventConnected, RPEventPlaying, RPEventE
                                     kbps:(NSInteger)kbps thrifty:(NSInteger)thrifty enough:(NSInteger)enough
                                    paths:(nullable id<RPPaths>)paths layer:(AVSampleBufferDisplayLayer*)layer
                                  handler:(void (^)(RPEvent event, NSString* text))handler;
+- (void)restAtTheEnd;  // stop will put the console into rest mode first
 - (void)stop;  // waits for the console to be told
 - (void)limit:(NSInteger)kbps;  // only downwards
 - (RPLine*)line;

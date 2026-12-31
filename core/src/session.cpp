@@ -5,6 +5,7 @@
 #endif
 
 #include <algorithm>
+#include <condition_variable>
 #include <cstdio>
 #include <cstring>
 #include <deque>
@@ -135,6 +136,11 @@ public:
             sendMessage(pb::Writer().number(1, Disconnect).message(
                 10, pb::Writer().bytes(1, "Client Disconnecting")));
         listener_.onEnded(ending_, detail_);
+        {
+            const std::lock_guard lock(mutex_);
+            over_ = true;
+        }
+        hasEnded_.notify_all();
     }
 
     void stop() {
@@ -148,6 +154,10 @@ public:
             if (pads_.empty() || !(pads_.back() == pad)) pads_.push_back(pad);
         }
         wake_.set();
+    }
+    void waitForEnd(milliseconds time) {
+        std::unique_lock lock(mutex_);
+        hasEnded_.wait_for(lock, time, [this] { return over_; });
     }
     void ask(std::atomic<bool>& what) {
         what = true;
@@ -833,6 +843,8 @@ private:
     std::string detail_;
 
     mutable std::mutex mutex_;
+    std::condition_variable hasEnded_;
+    bool over_ = false;
     std::deque<PadState> pads_;
     Statistics shared_;
 };
@@ -851,13 +863,17 @@ void Session::start() {
     }
 }
 void Session::stop() {
+    if (rest_.exchange(false) && thread_.joinable()) {
+        // It says goodbye once it's on its way. Nobody has to wait for one that doesn't.
+        loop_->ask(loop_->wantSleep);
+        loop_->waitForEnd(milliseconds(3000));
+    }
     loop_->stop();
     if (thread_.joinable()) thread_.join();
 }
 void Session::setPad(const PadState& pad) { loop_->setPad(pad); }
 void Session::requestKeyframe() { loop_->ask(loop_->wantKeyframe); }
 void Session::limit(unsigned kbps) { loop_->limitKbps = kbps; }
-void Session::sleepConsole() { loop_->ask(loop_->wantSleep); }
 Statistics Session::statistics() const { return loop_->statistics(); }
 
 }  // namespace rp

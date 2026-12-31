@@ -47,6 +47,12 @@ final class Player: ObservableObject {
         inTurn { await $0.connect() }
     }
 
+    /// The console goes into rest mode as the session ends.
+    func rest() {
+        remote?.restAtTheEnd()
+        leave()
+    }
+
     func leave(_ text: String = "") {
         guard let done = onLeave else { return }
         onLeave = nil

@@ -31,6 +31,8 @@ export interface RemotePlay extends KeplerTurboModule {
   searchConsoles(): Promise<FoundConsole[]>;
   registerConsole(address: string, pin: string): Promise<boolean>;
   play(window: string, hevc: boolean, height: number, fps: number, bitrateKbps: number): void;
+  /** stop() will put the console into rest mode first. */
+  restAtTheEnd(): void;
   stop(): Promise<boolean>;
   /** Triggers go from 0 to 1, sticks from -1 to 1 with right and down positive. */
   setPad(

@@ -46,6 +46,9 @@ export const translations: Record<string, Words> = {
     yes: '是',
     no: '否',
     again: '重新查找',
+    keep: '继续游玩',
+    stop: '结束游玩',
+    rest: '让 PS5 待机并结束',
   },
   'zh-Hant': {
     play: '開始遊玩',
@@ -91,6 +94,9 @@ export const translations: Record<string, Words> = {
     yes: '是',
     no: '否',
     again: '重新尋找',
+    keep: '繼續遊玩',
+    stop: '結束遊玩',
+    rest: '讓 PS5 進入休息模式並結束',
   },
   'ko': {
     play: '플레이',
@@ -136,6 +142,9 @@ export const translations: Record<string, Words> = {
     yes: '예',
     no: '아니요',
     again: '다시 찾기',
+    keep: '계속 플레이',
+    stop: '플레이 종료',
+    rest: 'PS5를 대기 모드로 전환하고 종료',
   },
   'de': {
     play: 'Spielen',
@@ -181,6 +190,9 @@ export const translations: Record<string, Words> = {
     yes: 'Ja',
     no: 'Nein',
     again: 'Erneut suchen',
+    keep: 'Weiterspielen',
+    stop: 'Spiel beenden',
+    rest: 'PS5 in den Ruhemodus versetzen und beenden',
   },
   'fr': {
     play: 'Jouer',
@@ -226,6 +238,9 @@ export const translations: Record<string, Words> = {
     yes: 'Oui',
     no: 'Non',
     again: 'Chercher à nouveau',
+    keep: 'Continuer à jouer',
+    stop: 'Arrêter de jouer',
+    rest: 'Mettre la PS5 en repos et quitter',
   },
   'es': {
     play: 'Jugar',
@@ -271,6 +286,9 @@ export const translations: Record<string, Words> = {
     yes: 'Sí',
     no: 'No',
     again: 'Buscar de nuevo',
+    keep: 'Seguir jugando',
+    stop: 'Dejar de jugar',
+    rest: 'Poner la PS5 en reposo y salir',
   },
   'pt-BR': {
     play: 'Jogar',
@@ -316,6 +334,9 @@ export const translations: Record<string, Words> = {
     yes: 'Sim',
     no: 'Não',
     again: 'Procurar de novo',
+    keep: 'Continuar jogando',
+    stop: 'Parar de jogar',
+    rest: 'Colocar o PS5 em repouso e sair',
   },
   'it': {
     play: 'Gioca',
@@ -361,5 +382,8 @@ export const translations: Record<string, Words> = {
     yes: 'Sì',
     no: 'No',
     again: 'Cerca ancora',
+    keep: 'Continua a giocare',
+    stop: 'Smetti di giocare',
+    rest: 'Metti la PS5 a riposo ed esci',
   },
 };

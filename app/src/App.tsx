@@ -280,9 +280,22 @@ const Register = ({onDone, onAccount}: {onDone: (message: string) => void; onAcc
 
 const firstSteps = [words.find, words.connect, words.picture];
 
-const Game = ({quality, meter, onLeave, lastCircle}: {
+// Over the game, after a press of Back. The game goes on behind it.
+const Menu = ({onKeep, onStop, onRest}: {onKeep: () => void; onStop: () => void; onRest: () => void}) => (
+  <View style={[StyleSheet.absoluteFill, styles.shade]}>
+    <View style={styles.menu}>
+      <Choice first label={words.keep} onPress={onKeep} />
+      <Choice label={words.stop} onPress={onStop} />
+      <Choice label={words.rest} onPress={onRest} />
+    </View>
+  </View>
+);
+
+const Game = ({quality, meter, menu, onMenu, onLeave, lastCircle}: {
   quality: Quality;
   meter: boolean;
+  menu: boolean;
+  onMenu: (shown: boolean) => void;
   onLeave: (message: string) => void;
   lastCircle: React.MutableRefObject<number>;
 }) => {
@@ -297,6 +310,9 @@ const Game = ({quality, meter, onLeave, lastCircle}: {
   const retries = useRef(0);
   const left = useRef(false);
   const away = useRef(false);
+  const started = useRef(false);
+  const menuShown = useRef(menu);
+  menuShown.current = menu;
 
   const leave = useCallback((message: string) => {
     if (left.current) return;
@@ -317,6 +333,7 @@ const Game = ({quality, meter, onLeave, lastCircle}: {
       }
       if (type === 'playing') {
         setPlaying(true);
+        started.current = true;
         setNarrow(false);
         setAdjusting(false);
         retries.current = 0;
@@ -353,7 +370,9 @@ const Game = ({quality, meter, onLeave, lastCircle}: {
     });
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
       // Vega also takes the controller's circle for the back button.
-      if (Date.now() - lastCircle.current > 300) leave('');
+      if (Date.now() - lastCircle.current <= 300) return true;
+      if (started.current) onMenu(!menuShown.current);
+      else leave('');  // there's nothing yet to go back to
       return true;
     });
     // Out of sight, let go of the console: left hanging, it would turn away
@@ -373,7 +392,7 @@ const Game = ({quality, meter, onLeave, lastCircle}: {
       back.remove();
       state.remove();
     };
-  }, [lastCircle, leave, play, quality]);
+  }, [lastCircle, leave, onMenu, play, quality]);
 
   // Made once: it must not be touched while the picture is on it.
   const picture = useMemo(() => (
@@ -401,6 +420,16 @@ const Game = ({quality, meter, onLeave, lastCircle}: {
           <Steps names={names} now={now} />
         </View>
       )}
+      {menu ? (
+        <Menu
+          onKeep={() => onMenu(false)}
+          onStop={() => leave('')}
+          onRest={() => {
+            native.restAtTheEnd();
+            leave('');
+          }}
+        />
+      ) : null}
     </View>
   );
 };
@@ -420,6 +449,7 @@ export const App = () => {
   const goHome = useCallback((text: string) => {
     setSaved(native.load());
     setMessage(text);
+    setMenu(false);
     setPage('home');
   }, []);
 
@@ -428,7 +458,8 @@ export const App = () => {
   const pad = useRef(restingPad);
   const lastCircle = useRef(0);
   const seen = useRef(new Set<string>());
-  const inGame = page === 'game';
+  const [menu, setMenu] = useState(false);
+  const inGame = page === 'game' && !menu;  // the menu is for the controller to move around in
   const leaveGame = useRef(goHome);
   leaveGame.current = goHome;
   const {setEnabled} = useGamepadEventHandler(useCallback((event: GamepadEvent) => {
@@ -450,8 +481,9 @@ export const App = () => {
   }, []));
   useEffect(() => {
     pad.current = restingPad;
+    if (menu) native.setPad(0, 0, 0, 0, 0, 0, 0);  // nothing stays held down in the game
     setEnabled(inGame);
-  }, [inGame, setEnabled]);
+  }, [inGame, menu, setEnabled]);
 
   useEffect(() => {
     if (page !== 'register' && page !== 'account') return undefined;
@@ -462,7 +494,7 @@ export const App = () => {
     return () => back.remove();
   }, [goHome, page]);
 
-  if (page === 'game') return <Game quality={quality} meter={saved.meter} onLeave={goHome} lastCircle={lastCircle} />;
+  if (page === 'game') return <Game quality={quality} meter={saved.meter} menu={menu} onMenu={setMenu} onLeave={goHome} lastCircle={lastCircle} />;
   if (page === 'account') {
     return (
       <Account
@@ -549,6 +581,8 @@ const styles = StyleSheet.create({
     width: 11, height: 20, marginTop: -5, borderRightWidth: 4, borderBottomWidth: 4, borderColor: '#0c1022',
     transform: [{rotate: '45deg'}],
   },
+  shade: {backgroundColor: 'rgba(5,8,20,0.6)', alignItems: 'center', justifyContent: 'center'},
+  menu: {backgroundColor: 'rgba(20,26,54,0.96)', borderRadius: 44, padding: 36},
   meter: {position: 'absolute', left: 24, top: 14, color: 'rgba(255,255,255,0.85)', fontSize: 22},
   long: {width: 1200, lineHeight: 42},
   account: {color: '#fff', fontSize: 52, letterSpacing: 4, marginVertical: 12},

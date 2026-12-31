@@ -77,7 +77,10 @@ open class PlayActivity : Activity(), SurfaceHolder.Callback {
             saved.edit().putBoolean("meter", on).apply()
             meter.visibility = if (on) View.VISIBLE else View.GONE
             measure()
-        }, ::finish)
+        }, ::finish) {
+            synchronized(lock) { if (player != 0L) Native.rest(player) }
+            finish()
+        }
         panel.onGone = {
             releaseAll()  // what was held on the panel isn't for the game
             picture.requestFocus()

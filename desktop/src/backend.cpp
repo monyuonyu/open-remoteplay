@@ -16,6 +16,7 @@ public:
     void stop() override { session_.stop(); }
     void setPad(const PadState& pad) override { session_.setPad(pad); }
     void limit(unsigned kbps) override { session_.limit(kbps); }
+    void restAtTheEnd() override { session_.restAtTheEnd(); }
     Statistics statistics() const override { return session_.statistics(); }
 
 private:

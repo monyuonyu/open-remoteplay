@@ -91,6 +91,7 @@
     <string name="adjusting_quality">Réglage de la qualité…</string>
     <string name="hide">Masquer</string>
     <string name="stop_playing">Arrêter de jouer</string>
+    <string name="rest_and_stop">Mettre la PS5 en repos et quitter</string>
     <string name="touchpad">Pavé tactile (glisser · toucher deux fois pour appuyer)</string>
     <string name="psn_unreachable">PSN est injoignable. Vérifiez la connexion</string>
     <string name="psn_refused">PSN a refusé (%1$d)</string>

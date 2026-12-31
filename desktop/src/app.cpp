@@ -1095,7 +1095,7 @@ void App::drawPanel() {
     const auto names = qualityNames();
     const int now = fixed_ ? -1 : qualityOf(settings_.kbps);
     ui.page("panel", names[now >= 0 ? size_t(now) : 2]);
-    const Box b{(c.width() - 460) / 2, 12, 460, 238};
+    const Box b{(c.width() - 460) / 2, 12, 460, 286};
     c.fill(b, 24, look::night.faint(.86f));
     c.edge(b, 24, 1, {255, 255, 255, 40});
     const float x = b.x + 16, w = b.w - 32;
@@ -1120,8 +1120,11 @@ void App::drawPanel() {
     const bool hide = ui.button({x, y, half, 42}, say("Hide", "隠す"), Ui::Kind::Key, 14);
     const bool quit = ui.button({x + half + 12, y, half, 42}, say("Stop playing", "遊ぶのをやめる"), Ui::Kind::Key, 14);
     if (pressed >= 0) change(static_cast<size_t>(pressed));
+    y += 48;
+    const bool rest = ui.button({x, y, w, 42}, say("Put the PS5 in rest mode and stop", "PS5 をスタンバイにして終わる"), Ui::Kind::Key, 14);
     if (hide) hidePanel();
-    if (quit) leave();
+    if (rest && link_) link_->restAtTheEnd();
+    if (quit || rest) leave();
 }
 
 void App::drawBadge() {

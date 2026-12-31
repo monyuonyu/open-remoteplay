@@ -19,6 +19,7 @@ namespace rp {
 namespace {
 
 constexpr size_t kMaxWaiting = 4;
+constexpr unsigned kMaxWithout = 10;
 
 constexpr AVHWDeviceType kDevices[] = {
 #if defined(_WIN32)
@@ -76,6 +77,7 @@ bool Video::open(bool hardware) {
     }
     context_ = avcodec_alloc_context3(decoder);
     context_->flags |= AV_CODEC_FLAG_LOW_DELAY;
+    context_->err_recognition |= AV_EF_EXPLODE;  // or it leaves out what it can't decode and says nothing
     if (device_) {
         context_->hw_device_ctx = av_buffer_ref(device_);
         context_->opaque = reinterpret_cast<void*>(static_cast<intptr_t>(format));
@@ -149,6 +151,7 @@ void Video::giveUp(int error) {
     const std::lock_guard<std::mutex> lock(mutex_);
     if (!needsKeyframe_) SDL_Log("a picture can't be decoded (%d); waiting for a whole one", error);
     needsKeyframe_ = true;
+    without_ = 0;
     waiting_.clear();
 }
 
@@ -159,13 +162,16 @@ void Video::decode(const Bytes& data) {
     if (!packet || av_new_packet(packet.get(), static_cast<int>(data.size())) != 0) return;
     std::copy(data.begin(), data.end(), packet->data);
     if (const int e = avcodec_send_packet(context_, packet.get()); e != 0) return giveUp(e);
-    for (;;) {
+    for (bool first = true;; first = false) {
         Picture picture(av_frame_alloc());
         if (!picture) return;
         if (const int e = avcodec_receive_frame(context_, picture.get()); e != 0) {
-            if (e != AVERROR(EAGAIN) && e != AVERROR_EOF) giveUp(e);
+            if (e != AVERROR(EAGAIN) && e != AVERROR_EOF) return giveUp(e);
+            // A console's stream gives a picture for every one that goes in.
+            if (first && ++without_ >= kMaxWithout) giveUp(e);
             return;
         }
+        without_ = 0;
         if (picture->hw_frames_ctx) {
             Picture copy(av_frame_alloc());
             if (!copy || av_hwframe_transfer_data(copy.get(), picture.get(), 0) != 0) return;

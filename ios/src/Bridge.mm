@@ -338,6 +338,7 @@ struct Paths : PathOpener {
     _session->start();
     return self;
 }
+- (void)restAtTheEnd { _session->restAtTheEnd(); }
 - (void)stop { _session->stop(); }
 - (void)limit:(NSInteger)kbps { _session->limit(static_cast<unsigned>(kbps)); }
 - (RPLine*)line { return [[RPLine alloc] initWith:_session->statistics()]; }

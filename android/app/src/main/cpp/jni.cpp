@@ -349,6 +349,9 @@ NATIVE(jintArray, line)(JNIEnv* env, jobject, jlong player) {
 
 NATIVE(void, letGo)(JNIEnv*, jobject, jlong player) { reinterpret_cast<Player*>(player)->letGo(); }
 
+// stop() will put the console into rest mode first.
+NATIVE(void, rest)(JNIEnv*, jobject, jlong player) { reinterpret_cast<Player*>(player)->session.restAtTheEnd(); }
+
 NATIVE(void, stop)(JNIEnv* env, jobject, jlong player) {
     auto* const p = reinterpret_cast<Player*>(player);
     p->close(env);

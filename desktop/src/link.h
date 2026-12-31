@@ -41,6 +41,7 @@ public:
     Picture picture() { return video_ ? video_->take() : Picture(); }
     void setPad(const PadState& pad);
     void limit(unsigned kbps);
+    void restAtTheEnd();  // the session that's on
     Statistics statistics() const;
     uint64_t bytes() const;  // in all of its sessions
     double decodeMs() const { return video_ ? video_->decodeMs() : 0; }

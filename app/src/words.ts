@@ -46,6 +46,9 @@ const en = {
   yes: 'Yes',
   no: 'No',
   again: 'Search again',
+  keep: 'Keep playing',
+  stop: 'Stop playing',
+  rest: 'Put the PS5 in rest mode and stop',
 };
 export type Words = typeof en;
 
@@ -94,6 +97,9 @@ const ja: Words = {
   yes: 'オン',
   no: 'オフ',
   again: 'もう一度探す',
+  keep: '続ける',
+  stop: '遊ぶのを終わる',
+  rest: 'PS5 をスタンバイにして終わる',
 };
 
 const locale = (): string => {

@@ -28,6 +28,7 @@ std::string folder, keep;  // for the pictures, and in the place of the home fol
 struct Fake : Backend {
     std::atomic<int> state{1};  // 0 isn't there, 1 is on, 2 rests
     std::atomic<int> sessions{0}, living{0}, wakes{0}, limited{0}, pages{0};
+    std::atomic<int> rests{0};
     std::atomic<unsigned> target{15000}, enough{0}, buttons{0};
     std::atomic<bool> stuck{false}, silent{false};
     std::atomic<int> ending{-1};  // how the running session should end
@@ -110,6 +111,7 @@ struct FakeStream : Stream {
     }
     void setPad(const PadState& pad) override { fake.buttons = pad.buttons; }
     void limit(unsigned kbps) override { fake.limited = static_cast<int>(kbps); }
+    void restAtTheEnd() override { ++fake.rests; }
     Statistics statistics() const override {
         Statistics s;
         s.bytes = bytes;
@@ -514,6 +516,7 @@ void languages() {
         t.press(SDL_SCANCODE_F1);
         t.rest(200);
         t.photo("panel");
+        CHECK(t.click(say("Put the PS5 in rest mode and stop", "")) && t.fake.rests == 1 && t.app->page() == App::Page::Home);
         for (int i = 0; i < 2 && t.app->page() != App::Page::Home; ++i) t.press(SDL_SCANCODE_ESCAPE);  // the panel first
         t.fake.state = 0;
         CHECK(t.app->page() == App::Page::Home && t.click(say("Play", "")));

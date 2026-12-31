@@ -53,6 +53,7 @@
 {"Paste", {"粘贴", "貼上", "붙여넣기", "Einfügen", "Coller", "Pegar", "Colar", "Incolla"}},
 {"Play", {"开始游玩", "開始遊玩", "플레이", "Spielen", "Jouer", "Jugar", "Jogar", "Gioca"}},
 {"Play on the full screen", {"全屏游玩", "全螢幕遊玩", "전체 화면으로 플레이", "Im Vollbild spielen", "Jouer en plein écran", "Jugar a pantalla completa", "Jogar em tela cheia", "Gioca a schermo intero"}},
+{"Put the PS5 in rest mode and stop", {"让 PS5 待机并结束", "讓 PS5 進入休息模式並結束", "PS5를 대기 모드로 전환하고 종료", "PS5 in den Ruhemodus versetzen und beenden", "Mettre la PS5 en repos et quitter", "Poner la PS5 en reposo y salir", "Colocar o PS5 em repouso e sair", "Metti la PS5 a riposo ed esci"}},
 {"Quality", {"画质", "畫質", "화질", "Qualität", "Qualité", "Calidad", "Qualidade", "Qualità"}},
 {"Quit", {"退出", "結束程式", "종료", "Beenden", "Quitter", "Salir", "Sair", "Esci"}},
 {"Receive the picture", {"接收画面", "接收畫面", "영상 받기", "Bild empfangen", "Recevoir l’image", "Recibir la imagen", "Receber a imagem", "Ricevi l’immagine"}},

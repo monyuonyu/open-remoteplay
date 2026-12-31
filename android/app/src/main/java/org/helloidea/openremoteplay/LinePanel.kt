@@ -15,13 +15,14 @@ import org.helloidea.openremoteplay.Look.dp
 /** Shown for a while after a touch: what the connection is like and takes, and the qualities to change to. */
 @SuppressLint("ViewConstructor")
 class LinePanel(context: Context, alwaysOn: Boolean, private val onQuality: (Quality) -> Unit, private val onAlways: (Boolean) -> Unit,
-                private val onStop: () -> Unit) :
+                private val onStop: () -> Unit, private val onRest: () -> Unit) :
     LinearLayout(context) {
     private val head = Look.text(context, "", 15f, bold = true)
     private val use = Look.text(context, "", 14f, Look.soft)
     private val buttons = ArrayList<TextView>()
     private val away = Runnable { hide() }
     private val always = Switch(context)
+    private val rest = Look.button(context, context.getString(R.string.rest_and_stop), 14f, Look.quiet(context)) { onRest() }
     private val ends = LinearLayout(context).apply { clipChildren = false }
 
     /** A controller or a remote control moves around on it, instead of playing. */
@@ -77,6 +78,7 @@ class LinePanel(context: Context, alwaysOn: Boolean, private val onQuality: (Qua
         ends.addView(Look.button(context, context.getString(R.string.stop_playing), 14f, Look.quiet(context)) { onStop() },
             LayoutParams(0, context.dp(40), 1f))
         addView(ends, LayoutParams(-1, -2).apply { topMargin = context.dp(4) })
+        addView(rest.apply { isFocusable = false }, LayoutParams(-1, context.dp(40)).apply { topMargin = context.dp(4) })
     }
 
     /** [grab] when it's to be used without touching the screen. */
@@ -84,7 +86,7 @@ class LinePanel(context: Context, alwaysOn: Boolean, private val onQuality: (Qua
         grabbed = grab
         mark(kbps)
         ends.visibility = if (grab) View.VISIBLE else View.GONE
-        for (b in buttons + always) {
+        for (b in buttons + always + rest) {
             b.isFocusable = grab
             // Or it can't have the focus before the first arrow is pressed, if the screen was touched last.
             b.isFocusableInTouchMode = grab

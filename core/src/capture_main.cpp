@@ -2,7 +2,7 @@
 // SECONDS OUTPUT [h264|hevc] [height] [fps] [tap]. Reads the keys as two lines of
 // standard input: the registration key and the session key, in hexadecimal. With DROP=N in
 // the environment, one packet in N is thrown away; KBPS=N sets the bit rate to ask for,
-// LEAST=1 asks for the least data, and EACH_SECOND=1 says how every second went.
+// REST=1 leaves the console in rest mode, LEAST=1 asks for the least data, and EACH_SECOND=1 says how every second went.
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -158,6 +158,7 @@ int main(int argc, char** argv) {
         }
     }
     const auto t = session.statistics();
+    if (std::getenv("REST")) session.restAtTheEnd();
     session.stop();
     std::fprintf(stderr,
                  "コマ %llu（キー %llu、復元 %llu、欠け %llu、飛ばし %llu） 映像 %.1f MB  音 %llu\n"

@@ -16,6 +16,7 @@ public:
     virtual void stop() = 0;  // waits for its thread
     virtual void setPad(const PadState& pad) = 0;
     virtual void limit(unsigned kbps) = 0;
+    virtual void restAtTheEnd() = 0;  // stop() puts the console into rest mode first
     virtual Statistics statistics() const = 0;
 };
 
