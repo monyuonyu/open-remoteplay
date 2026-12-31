@@ -5,7 +5,7 @@ import {KeplerVideoSurfaceView} from '@amazon-devices/react-native-w3cmedia';
 import native, {type FoundConsole, type Saved} from 'remoteplay-native';
 
 import {language, words} from './words';
-import {applyEvent, Button, restingPad, wantsMenu, wantsToLeave} from './pad';
+import {applyEvent, Button, type Pad, restingPad, wantsMenu, wantsToLeave} from './pad';
 
 // The console sends each picture at the rate it's asked for, so a higher rate
 // also brings pictures sooner.
@@ -337,6 +337,7 @@ const Menu = ({quality, meter, onQuality, onMeter, onKeep, onStop, onRest}: {
       </View>
       <Choice label={words.stop} onPress={onStop} />
       <Choice label={words.rest} onPress={onRest} />
+      <Text style={[styles.hint, styles.centred]}>{words.touchpad}</Text>
     </View>
   </View>
 );
@@ -549,11 +550,9 @@ export const App = () => {
   const inGame = page === 'game' && (!menu || held);  // the menu is for the controller to move around in
   const leaveGame = useRef(goHome);
   leaveGame.current = goHome;
-  const {setEnabled} = useGamepadEventHandler(useCallback((event: GamepadEvent) => {
-    const next = applyEvent(pad.current, event);
+  const take = useCallback((next: Pad, names: string[]) => {
     // Says once for each what the controller sends, used or not: the names
     // differ from one controller to the next.
-    const names = event.eventType === 'axis' ? Object.keys(event.axis ?? {}) : [event.eventType];
     for (const name of names) {
       if (seen.current.has(name)) continue;
       seen.current.add(name);
@@ -578,7 +577,11 @@ export const App = () => {
     }
     native.setPad(next.buttons, next.l2, next.r2, next.leftX, next.leftY, next.rightX, next.rightY);
     if (wantsToLeave(next)) native.stop().finally(() => leaveGame.current(''));
-  }, []));
+  }, []);
+  const {setEnabled} = useGamepadEventHandler(useCallback((event: GamepadEvent) => {
+    const names = event.eventType === 'axis' ? Object.keys(event.axis ?? {}) : [event.eventType];
+    take(applyEvent(pad.current, event), names);
+  }, [take]));
   useEffect(() => {
     if (!holding.current) pad.current = restingPad;
     if (menu) native.setPad(0, 0, 0, 0, 0, 0, 0);  // nothing stays held down in the game
@@ -705,6 +708,7 @@ const styles = StyleSheet.create(sized({
   },
   shade: {backgroundColor: 'rgba(5,8,20,0.6)', alignItems: 'center', justifyContent: 'center'},
   menu: {backgroundColor: 'rgba(20,26,54,0.96)', borderRadius: 44, padding: 36, width: 900},
+  centred: {textAlign: 'center', marginTop: 16},
   settings: {marginHorizontal: 10, marginVertical: 18},
   meter: {position: 'absolute', left: 24, top: 14, color: 'rgba(255,255,255,0.85)', fontSize: 22},
   long: {width: 1200, lineHeight: 42},

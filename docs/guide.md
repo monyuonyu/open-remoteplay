@@ -99,6 +99,9 @@ panel, F1 does too, and Esc stops; "Keys" on its first screen shows how to play 
 On the Fire TV and Android, **L1 + R1 + CREATE** changes the quality while you play. On the Fire TV that's in the menu,
 which Back on the remote opens too.
 
+The Fire TV doesn't pass on the controller's touchpad. **CREATE** stands in for it there; hold it and move the right stick to
+swipe. So taking screenshots with CREATE doesn't work from a Fire TV.
+
 To leave the PS5 in rest mode as you stop, open the panel (on the Fire TV, the menu) and choose
 *Put the PS5 in rest mode and stop*.
 

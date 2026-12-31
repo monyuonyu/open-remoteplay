@@ -49,6 +49,7 @@ export const translations: Record<string, Words> = {
     keep: '继续游玩',
     stop: '结束游玩',
     rest: '让 PS5 待机并结束',
+    touchpad: 'CREATE 代替触摸板。按住并移动右摇杆即可滑动',
   },
   'zh-Hant': {
     play: '開始遊玩',
@@ -97,6 +98,7 @@ export const translations: Record<string, Words> = {
     keep: '繼續遊玩',
     stop: '結束遊玩',
     rest: '讓 PS5 進入休息模式並結束',
+    touchpad: 'CREATE 代替觸控板。按住並移動右類比搖桿即可滑動',
   },
   'ko': {
     play: '플레이',
@@ -145,6 +147,7 @@ export const translations: Record<string, Words> = {
     keep: '계속 플레이',
     stop: '플레이 종료',
     rest: 'PS5를 대기 모드로 전환하고 종료',
+    touchpad: 'CREATE가 터치패드를 대신합니다. 누른 채 오른쪽 스틱을 움직이면 쓸어 넘기기',
   },
   'de': {
     play: 'Spielen',
@@ -193,6 +196,7 @@ export const translations: Record<string, Words> = {
     keep: 'Weiterspielen',
     stop: 'Spiel beenden',
     rest: 'PS5 in den Ruhemodus versetzen und beenden',
+    touchpad: 'CREATE ersetzt das Touchpad. Gedrückt halten und den rechten Stick bewegen, um zu wischen',
   },
   'fr': {
     play: 'Jouer',
@@ -241,6 +245,7 @@ export const translations: Record<string, Words> = {
     keep: 'Continuer à jouer',
     stop: 'Arrêter de jouer',
     rest: 'Mettre la PS5 en repos et quitter',
+    touchpad: 'CREATE remplace le pavé tactile. Maintenez-le et bougez le stick droit pour glisser',
   },
   'es': {
     play: 'Jugar',
@@ -289,6 +294,7 @@ export const translations: Record<string, Words> = {
     keep: 'Seguir jugando',
     stop: 'Dejar de jugar',
     rest: 'Poner la PS5 en reposo y salir',
+    touchpad: 'CREATE sustituye al panel táctil. Mantenlo pulsado y mueve el stick derecho para deslizar',
   },
   'pt-BR': {
     play: 'Jogar',
@@ -337,6 +343,7 @@ export const translations: Record<string, Words> = {
     keep: 'Continuar jogando',
     stop: 'Parar de jogar',
     rest: 'Colocar o PS5 em repouso e sair',
+    touchpad: 'CREATE substitui o touchpad. Segure-o e mova o analógico direito para deslizar',
   },
   'it': {
     play: 'Gioca',
@@ -385,5 +392,6 @@ export const translations: Record<string, Words> = {
     keep: 'Continua a giocare',
     stop: 'Smetti di giocare',
     rest: 'Metti la PS5 a riposo ed esci',
+    touchpad: 'CREATE sostituisce il touchpad. Tienilo premuto e muovi la levetta destra per scorrere',
   },
 };

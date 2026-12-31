@@ -54,7 +54,11 @@ Player::~Player() {
     }
     condition_.notify_all();
     if (thread_.joinable()) thread_.join();
+}
+
+void Player::keepWhatWasLearned() {
     if (!learned_) return;
+    learned_ = false;
     try {
         changeSettings([&](Settings& s) {
             s.enoughKbps = settings_.enoughKbps;
@@ -126,6 +130,7 @@ void Player::run() {
             condition_.wait_for(lock, seconds(1), [this] { return stopping_ || ended_; });
             lock.unlock();
             reportTimes();
+            keepWhatWasLearned();  // now, since the app can be closed at any time
             lock.lock();
         }
     } catch (const std::exception& e) {
@@ -189,7 +194,7 @@ void Player::reportTimes() {
                         {"lost", double(s.lost - last_.lost)}, {"target", double(s.targetKbps)},
                         {"kilobytes", double(s.bytes) / 1000}, {"stuck", s.stuck ? 1. : 0.}});
     if (s.enoughKbps && s.enoughKbps != settings_.enoughKbps) {
-        settings_.enoughKbps = s.enoughKbps;  // saved when the session ends
+        settings_.enoughKbps = s.enoughKbps;
         learned_ = true;
     }
     if (s.nextKbps && s.nextKbps != settings_.reachKbps) {

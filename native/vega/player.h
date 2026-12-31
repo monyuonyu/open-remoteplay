@@ -31,6 +31,7 @@ private:
     std::optional<std::string> findConsole();
     bool pause(std::chrono::milliseconds time);  // false once it's time to stop
     void reportTimes();
+    void keepWhatWasLearned();
     void openVideo(unsigned width, unsigned height);
 
     void onConnected() override;
