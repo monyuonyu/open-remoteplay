@@ -110,11 +110,13 @@ void Video::setHeaders(const Bytes& headers) {
 bool Video::submit(const VideoFrame& frame) {
     {
         const std::lock_guard<std::mutex> lock(mutex_);
-        if (std::exchange(failed_, false)) return false;
+        if (needsKeyframe_ && !frame.keyframe) return false;
+        // Only this one goes: those that wait already count as shown, and the next are built on them.
         if (waiting_.size() >= kMaxWaiting) {
-            waiting_.clear();
+            if (++refused_ % 30 == 1) SDL_Log("decoding is behind: %u left out so far", refused_);
             return false;
         }
+        needsKeyframe_ = false;
         Bytes data;
         if (frame.keyframe) data = headers_;
         data.insert(data.end(), frame.data, frame.data + frame.size);
@@ -143,20 +145,27 @@ void Video::loop() {
     }
 }
 
+void Video::giveUp(int error) {
+    const std::lock_guard<std::mutex> lock(mutex_);
+    if (!needsKeyframe_) SDL_Log("a picture can't be decoded (%d); waiting for a whole one", error);
+    needsKeyframe_ = true;
+    waiting_.clear();
+}
+
 void Video::decode(const Bytes& data) {
     const auto begin = std::chrono::steady_clock::now();
     const std::unique_ptr<AVPacket, FreePacket> packet(av_packet_alloc());
     // av_new_packet leaves the room after the data that the decoders need.
     if (!packet || av_new_packet(packet.get(), static_cast<int>(data.size())) != 0) return;
     std::copy(data.begin(), data.end(), packet->data);
-    if (avcodec_send_packet(context_, packet.get()) != 0) {
-        const std::lock_guard<std::mutex> lock(mutex_);
-        failed_ = true;
-        return;
-    }
+    if (const int e = avcodec_send_packet(context_, packet.get()); e != 0) return giveUp(e);
     for (;;) {
         Picture picture(av_frame_alloc());
-        if (!picture || avcodec_receive_frame(context_, picture.get()) != 0) return;
+        if (!picture) return;
+        if (const int e = avcodec_receive_frame(context_, picture.get()); e != 0) {
+            if (e != AVERROR(EAGAIN) && e != AVERROR_EOF) giveUp(e);
+            return;
+        }
         if (picture->hw_frames_ctx) {
             Picture copy(av_frame_alloc());
             if (!copy || av_hwframe_transfer_data(copy.get(), picture.get(), 0) != 0) return;

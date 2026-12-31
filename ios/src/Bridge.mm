@@ -89,6 +89,7 @@ struct Listener : SessionListener {
     AVSampleBufferDisplayLayer* layer;
     void (^handler)(RPEvent, NSString*);
     CMVideoFormatDescriptionRef format = nullptr;
+    bool needsKeyframe = false;
     std::unique_ptr<Sound> sound;
 
     ~Listener() override { if (format) CFRelease(format); }
@@ -114,8 +115,11 @@ struct Listener : SessionListener {
         if (layer.status == AVQueuedSampleBufferRenderingStatusFailed) {
             NSLog(@"decoder: %@", layer.error);
             [layer flush];
-            if (!f.keyframe) return false;
+            needsKeyframe = true;
         }
+        // The pictures from before the failure aren't there any more, and all but a keyframe are built on them.
+        if (needsKeyframe && !f.keyframe) return false;
+        needsKeyframe = false;
         // The layer wants each unit after its length, not after a start code.
         const auto parts = units(f.data, f.size);
         size_t size = 0;

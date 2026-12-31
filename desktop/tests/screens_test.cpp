@@ -16,6 +16,7 @@
 #include "app.h"
 #include "config.h"
 #include "rp/language.h"
+#include "video.h"
 
 using namespace rp;
 
@@ -446,6 +447,37 @@ void controller(Tester& t) {
     SDL_DetachVirtualJoystick(id);
 }
 
+// A picture that can't be decoded mustn't leave the screen standing still for good.
+void recovering() {
+    std::atomic<int> pictures{0};
+    Video v(Codec::Hevc, [&] { ++pictures; });
+    const auto give = [&](const Bytes& b, bool key) { return v.submit({b.data(), b.size(), key, {}}); };
+    const auto comes = [&](int before) {
+        for (int i = 0; i < 300 && pictures <= before; ++i) SDL_Delay(10);
+        return pictures > before;
+    };
+    CHECK(give(clip[0], true) && comes(0));
+    Bytes broken = {0, 0, 0, 1, 2, 1};  // a picture's beginning, and then nothing that makes sense
+    broken.resize(400, 0xff);
+    CHECK(give(broken, false));
+    bool refused = false;
+    for (int i = 0; i < 100 && !refused; ++i) {
+        SDL_Delay(10);
+        refused = !give(broken, false);
+    }
+    CHECK(refused && !give(clip[1], false) && !give(clip[2], false));  // until there's a whole one
+    int before = pictures;
+    CHECK(give(clip[0], true) && comes(before));
+    before = pictures;
+    CHECK(give(clip[1], false) && comes(before));
+    // More at once than it can take: some are refused, and it goes on.
+    int taken = 0;
+    for (size_t i = 0; i < 60; ++i) taken += give(clip[0], true);
+    SDL_Delay(500);
+    before = pictures;
+    CHECK(taken < 60 && give(clip[0], true) && comes(before));
+}
+
 // The other languages: that there are fonts for them, no letter is missing, and to see whether the words fit.
 void languages() {
     const std::pair<const char*, Language> all[] = {
@@ -524,6 +556,7 @@ int main(int argc, char** argv) {
     // A window that isn't in front gets nothing from a controller, as it should be. But on CI's Mac no window is.
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) return std::fprintf(stderr, "%s\n", SDL_GetError()), 1;
+    recovering();
     for (const auto l : {Language::Japanese, Language::English}) {
         // Never the settings of whoever runs this.
         const auto home_ = std::filesystem::temp_directory_path() / ("remoteplay-test-" + std::to_string(SDL_GetPerformanceCounter()));

@@ -24,7 +24,9 @@ public:
     Video(Codec codec, std::function<void()> onPicture);
     ~Video();
     void setHeaders(const Bytes& headers);
-    bool submit(const VideoFrame& frame);  // false when decoding fell behind
+    // False when it isn't taken: decoding is behind, or an earlier one couldn't be decoded. After that nothing
+    // but a keyframe is of use, since all the others are built on pictures that aren't there.
+    bool submit(const VideoFrame& frame);
     Picture take();
     double decodeMs() const { return decodeMs_; }
 
@@ -32,6 +34,7 @@ private:
     bool open(bool hardware);
     void loop();
     void decode(const Bytes& data);
+    void giveUp(int error);
 
     const Codec codec_;
     const std::function<void()> onPicture_;
@@ -44,7 +47,8 @@ private:
     std::vector<Bytes> waiting_;
     Bytes headers_;
     Picture newest_;
-    bool running_ = true, failed_ = false;
+    bool running_ = true, needsKeyframe_ = false;
+    unsigned refused_ = 0;
     std::thread thread_;
 };
 
