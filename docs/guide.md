@@ -32,12 +32,11 @@ This is an early version. What has and hasn't been tried:
 
 If you try one of these, [tell us how it went](https://github.com/monyuonyu/open-remoteplay/issues).
 
-<details><summary><b>Android</b></summary>
+### Android
 
 Open the APK on the device, and allow your browser or file manager to install apps when Android asks.
-</details>
 
-<details><summary><b>Fire TV with Vega OS</b></summary>
+### Fire TV with Vega OS
 
 It isn't in Amazon's store, so it goes in from a computer, using Amazon's tools and a free
 [Amazon developer account](https://developer.amazon.com):
@@ -56,31 +55,26 @@ It isn't in Amazon's store, so it goes in from a computer, using Amazon's tools 
 
 It asks for your **PSN account number**, since there's no browser to sign in with. open-remoteplay on an Android phone
 shows it once set up, or run [tools/psn_account_id.py](../tools/psn_account_id.py) on a computer.
-</details>
 
-<details><summary><b>Windows</b></summary>
+### Windows
 
 Unpack the zip and open `open-remoteplay.exe`. The program isn't signed, so Windows may ask first:
 More info → Run anyway. Allow it on private networks when the firewall asks.
-</details>
 
-<details><summary><b>macOS</b></summary>
+### macOS
 
 Unpack the zip and open the app. It isn't signed by Apple, so macOS refuses it the first time:
 System Settings → Privacy & Security → Open Anyway. Allow it to find devices on your local network.
-</details>
 
-<details><summary><b>Linux</b></summary>
+### Linux
 
 Unpack and run `./open-remoteplay`. It needs the VA-API libraries (`libva2` and `libva-drm2` on Debian and Ubuntu),
 curl, and a system as new as Ubuntu 24.04; for an older one, [build it yourself](building.md).
-</details>
 
-<details><summary><b>iOS</b></summary>
+### iOS
 
 The file isn't signed: sign it with your own Apple account, with a tool such as Sideloadly or AltStore, or
 [build it](building.md) with Xcode. With a free account it has to be renewed every week.
-</details>
 
 ## Play
 
