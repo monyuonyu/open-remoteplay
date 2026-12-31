@@ -15,17 +15,17 @@ Android アプリが動かない、Vega OS の Fire TV Stick でも動きます�
 
 ## 使う
 
-| | 入れ方 | 本物の PS5 で |
-|---|---|---|
-| **Android** 8 以降（スマホ・タブレット・テレビ） | [Android](docs/guide.ja.md#android) | ✅ たくさん遊んだ |
-| **Fire TV**（Fire OS 7 以降） | [Android と同じ](docs/guide.ja.md#android) | まだ |
-| **Fire TV**（Vega OS） | [Fire TV](docs/guide.ja.md#vega-os-の-fire-tv) | ✅ 遊べた |
-| **Windows** 10 以降 | [Windows](docs/guide.ja.md#windows) | ✅ 映像と音（60fps）、起こす・スタンバイにする |
-| **macOS** 12 以降（Apple シリコン） | [macOS](docs/guide.ja.md#macos) | まだ |
-| **Linux** x64（Ubuntu 24.04 と同じかより新しい） | [Linux](docs/guide.ja.md#linux) | 少しだけ |
-| **iPhone・iPad**（iOS 16 以降） | [iOS](docs/guide.ja.md#ios) | まだ |
+| | ダウンロード | 入れ方 | 本物の PS5 で |
+|---|---|---|---|
+| **Android** 8 以降（スマホ・タブレット・テレビ） | [apk](https://github.com/monyuonyu/open-remoteplay/releases/download/v0.1.0/open-remoteplay-0.1.0-android.apk) | [Android](docs/guide.ja.md#android) | ✅ たくさん遊んだ |
+| **Fire TV**（Fire OS 7 以降） | [apk](https://github.com/monyuonyu/open-remoteplay/releases/download/v0.1.0/open-remoteplay-0.1.0-android.apk) | [Android と同じ](docs/guide.ja.md#android) | まだ |
+| **Fire TV**（Vega OS） | [vpkg](https://github.com/monyuonyu/open-remoteplay/releases/download/v0.1.0/open-remoteplay-0.1.0-firetv.vpkg) | [Fire TV](docs/guide.ja.md#vega-os-の-fire-tv) | ✅ 遊べた |
+| **Windows** 10 以降 | [zip](https://github.com/monyuonyu/open-remoteplay/releases/download/v0.1.0/open-remoteplay-0.1.0-windows-x64.zip) | [Windows](docs/guide.ja.md#windows) | ✅ 映像と音（60fps）、起こす・スタンバイにする |
+| **macOS** 12 以降（Apple シリコン） | [zip](https://github.com/monyuonyu/open-remoteplay/releases/download/v0.1.0/open-remoteplay-0.1.0-macos-arm64.zip) | [macOS](docs/guide.ja.md#macos) | まだ |
+| **Linux** x64（Ubuntu 24.04 と同じかより新しい） | [tar.gz](https://github.com/monyuonyu/open-remoteplay/releases/download/v0.1.0/open-remoteplay-0.1.0-linux-x64.tar.gz) | [Linux](docs/guide.ja.md#linux) | 少しだけ |
+| **iPhone・iPad**（iOS 16 以降） | [ipa](https://github.com/monyuonyu/open-remoteplay/releases/download/v0.1.0/open-remoteplay-0.1.0-ios-unsigned.ipa) | [iOS](docs/guide.ja.md#ios) | まだ |
 
-**最初の版を準備中です。** できたら[リリースのページ](https://github.com/monyuonyu/open-remoteplay/releases)に置きます。それまでは[自分でビルド](docs/building.md)（英語）できます。
+**まだ早い段階の版（0.1.0）です。** 全部のファイルと照合用の値は[リリースのページ](https://github.com/monyuonyu/open-remoteplay/releases)にあります。[自分でビルド](docs/building.md)（英語）もできます。
 
 入れたら「PS5 を登録する」を選び、ソニーのページで PSN にサインインして、PS5 に出る番号を入れます。あとは「遊ぶ」だけです。
 

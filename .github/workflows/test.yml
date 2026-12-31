@@ -1,6 +1,7 @@
 name: Test
 on:
   push:
+    branches: ["**"]  # a tag is for release.yml, which runs this itself
     paths: ["core/**", "app/**", "native/**", "third_party/**", ".github/workflows/test.yml"]
   pull_request:
     paths: ["core/**", "app/**", "native/**", "third_party/**", ".github/workflows/test.yml"]

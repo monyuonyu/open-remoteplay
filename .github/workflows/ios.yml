@@ -1,6 +1,7 @@
 name: iOS
 on:
   push:
+    branches: ["**"]  # a tag is for release.yml, which runs this itself
     paths: ["core/**", "common/**", "ios/**", "third_party/**", "tools/certs/**", "VERSION", ".github/workflows/ios.yml"]
   pull_request:
     paths: ["core/**", "common/**", "ios/**", "third_party/**", "tools/certs/**", "VERSION", ".github/workflows/ios.yml"]

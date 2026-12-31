@@ -1,6 +1,7 @@
 name: Desktop
 on:
   push:
+    branches: ["**"]  # a tag is for release.yml, which runs this itself
     paths: ["core/**", "desktop/**", "third_party/**", "tools/build_ffmpeg.sh", "VERSION", ".github/workflows/desktop.yml"]
   pull_request:
     paths: ["core/**", "desktop/**", "third_party/**", "tools/build_ffmpeg.sh", "VERSION", ".github/workflows/desktop.yml"]

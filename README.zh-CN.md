@@ -15,17 +15,17 @@
 
 ## 使用
 
-| | 安装方法（英语） | 真实 PS5 上的验证 |
-|---|---|---|
-| **Android** 8 以上（手机、平板、电视） | [Android](docs/guide.md#android) | ✅ 长时间游玩 |
-| **Fire TV**（Fire OS 7 以上） | [与 Android 相同](docs/guide.md#android) | 尚未 |
-| **Fire TV**（Vega OS） | [Fire TV](docs/guide.md#fire-tv-with-vega-os) | ✅ 已游玩 |
-| **Windows** 10 以上 | [Windows](docs/guide.md#windows) | ✅ 60fps 画面和声音，唤醒与待机 |
-| **macOS** 12 以上（Apple 芯片） | [macOS](docs/guide.md#macos) | 尚未 |
-| **Linux** x64（Ubuntu 24.04 或更新） | [Linux](docs/guide.md#linux) | 少量 |
-| **iPhone、iPad**（iOS 16 以上） | [iOS](docs/guide.md#ios) | 尚未 |
+| | 下载 | 安装方法（英语） | 真实 PS5 上的验证 |
+|---|---|---|---|
+| **Android** 8 以上（手机、平板、电视） | [apk](https://github.com/monyuonyu/open-remoteplay/releases/download/v0.1.0/open-remoteplay-0.1.0-android.apk) | [Android](docs/guide.md#android) | ✅ 长时间游玩 |
+| **Fire TV**（Fire OS 7 以上） | [apk](https://github.com/monyuonyu/open-remoteplay/releases/download/v0.1.0/open-remoteplay-0.1.0-android.apk) | [与 Android 相同](docs/guide.md#android) | 尚未 |
+| **Fire TV**（Vega OS） | [vpkg](https://github.com/monyuonyu/open-remoteplay/releases/download/v0.1.0/open-remoteplay-0.1.0-firetv.vpkg) | [Fire TV](docs/guide.md#fire-tv-with-vega-os) | ✅ 已游玩 |
+| **Windows** 10 以上 | [zip](https://github.com/monyuonyu/open-remoteplay/releases/download/v0.1.0/open-remoteplay-0.1.0-windows-x64.zip) | [Windows](docs/guide.md#windows) | ✅ 60fps 画面和声音，唤醒与待机 |
+| **macOS** 12 以上（Apple 芯片） | [zip](https://github.com/monyuonyu/open-remoteplay/releases/download/v0.1.0/open-remoteplay-0.1.0-macos-arm64.zip) | [macOS](docs/guide.md#macos) | 尚未 |
+| **Linux** x64（Ubuntu 24.04 或更新） | [tar.gz](https://github.com/monyuonyu/open-remoteplay/releases/download/v0.1.0/open-remoteplay-0.1.0-linux-x64.tar.gz) | [Linux](docs/guide.md#linux) | 少量 |
+| **iPhone、iPad**（iOS 16 以上） | [ipa](https://github.com/monyuonyu/open-remoteplay/releases/download/v0.1.0/open-remoteplay-0.1.0-ios-unsigned.ipa) | [iOS](docs/guide.md#ios) | 尚未 |
 
-**首个版本正在准备中。** 完成后会放在[发布页面](https://github.com/monyuonyu/open-remoteplay/releases)，在此之前可以[自行构建](docs/building.md)（英语）。
+**这是早期版本（0.1.0）。** 所有文件和校验值都在[发布页面](https://github.com/monyuonyu/open-remoteplay/releases)。也可以[自行构建](docs/building.md)（英语）。
 
 安装后选择“设置 PS5”，在索尼的页面登录 PSN，再输入 PS5 上显示的数字，然后点“开始游玩”即可。
 

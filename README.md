@@ -15,17 +15,17 @@ It also runs on Fire TV Sticks with Vega OS, where Android apps don't.
 
 ## Use it
 
-| | How to install | With a real PS5 |
-|---|---|---|
-| **Android** 8 or later, phones, tablets and TVs | [Android](docs/guide.md#android) | ✅ played a lot |
-| **Fire TV** with Fire OS 7 or later | [the same app](docs/guide.md#android) | not tried |
-| **Fire TV** with Vega OS | [Fire TV](docs/guide.md#fire-tv-with-vega-os) | ✅ played |
-| **Windows** 10 or later | [Windows](docs/guide.md#windows) | ✅ picture and sound at 60 fps, waking it and putting it to rest |
-| **macOS** 12 or later, Apple silicon | [macOS](docs/guide.md#macos) | not yet |
-| **Linux** x64, as new as Ubuntu 24.04 | [Linux](docs/guide.md#linux) | a little |
-| **iPhone, iPad** with iOS 16 or later | [iOS](docs/guide.md#ios) | not yet |
+| | Download | How to install | With a real PS5 |
+|---|---|---|---|
+| **Android** 8 or later, phones, tablets and TVs | [apk](https://github.com/monyuonyu/open-remoteplay/releases/download/v0.1.0/open-remoteplay-0.1.0-android.apk) | [Android](docs/guide.md#android) | ✅ played a lot |
+| **Fire TV** with Fire OS 7 or later | [apk](https://github.com/monyuonyu/open-remoteplay/releases/download/v0.1.0/open-remoteplay-0.1.0-android.apk) | [the same app](docs/guide.md#android) | not tried |
+| **Fire TV** with Vega OS | [vpkg](https://github.com/monyuonyu/open-remoteplay/releases/download/v0.1.0/open-remoteplay-0.1.0-firetv.vpkg) | [Fire TV](docs/guide.md#fire-tv-with-vega-os) | ✅ played |
+| **Windows** 10 or later | [zip](https://github.com/monyuonyu/open-remoteplay/releases/download/v0.1.0/open-remoteplay-0.1.0-windows-x64.zip) | [Windows](docs/guide.md#windows) | ✅ picture and sound at 60 fps, waking it and putting it to rest |
+| **macOS** 12 or later, Apple silicon | [zip](https://github.com/monyuonyu/open-remoteplay/releases/download/v0.1.0/open-remoteplay-0.1.0-macos-arm64.zip) | [macOS](docs/guide.md#macos) | not yet |
+| **Linux** x64, as new as Ubuntu 24.04 | [tar.gz](https://github.com/monyuonyu/open-remoteplay/releases/download/v0.1.0/open-remoteplay-0.1.0-linux-x64.tar.gz) | [Linux](docs/guide.md#linux) | a little |
+| **iPhone, iPad** with iOS 16 or later | [ipa](https://github.com/monyuonyu/open-remoteplay/releases/download/v0.1.0/open-remoteplay-0.1.0-ios-unsigned.ipa) | [iOS](docs/guide.md#ios) | not yet |
 
-**The first version is being prepared.** The files will be on the [releases page](https://github.com/monyuonyu/open-remoteplay/releases); until then you can [build it yourself](docs/building.md).
+**This is an early version (0.1.0).** All files and their checksums are on the [releases page](https://github.com/monyuonyu/open-remoteplay/releases). You can also [build it yourself](docs/building.md).
 
 Once it's installed: *Set up a PS5*, sign in to PSN on Sony's page, and enter the number your PS5 shows. Then *Play*.
 

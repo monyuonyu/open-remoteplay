@@ -17,7 +17,7 @@ Android アプリが動かない **Vega OS の Fire TV Stick** でも遊べま�
 
 ## 手に入れる
 
-最初の版を準備中です。できたら [リリースのページ](https://github.com/monyuonyu/open-remoteplay/releases) に置きます。
+ファイルは [リリースのページ](https://github.com/monyuonyu/open-remoteplay/releases) にあります。
 まだ早い段階の版です。確かめたことと、まだのことは次のとおりです。
 
 | 機種 | ファイル | 実機で | 外から |

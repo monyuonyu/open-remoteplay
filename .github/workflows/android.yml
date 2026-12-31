@@ -1,6 +1,7 @@
 name: Android
 on:
   push:
+    branches: ["**"]  # a tag is for release.yml, which runs this itself
     paths: ["core/**", "common/**", "android/**", "third_party/**", ".github/workflows/android.yml"]
   pull_request:
     paths: ["core/**", "common/**", "android/**", "third_party/**", ".github/workflows/android.yml"]
