@@ -15,10 +15,21 @@
 
 ## 使用
 
-首个版本正在准备中，完成后会放在[发布页面](https://github.com/monyuonyu/open-remoteplay/releases)。
-**已用真实的 PS5 在 Android、Fire TV 和 Linux 上验证，Windows、macOS 和 iPhone 尚未验证。**
+| | 安装方法（英语） | 真实 PS5 上的验证 |
+|---|---|---|
+| **Android** 8 以上（手机、平板、电视） | [Android](docs/guide.md#android) | ✅ 长时间游玩 |
+| **Fire TV**（Fire OS 7 以上） | [与 Android 相同](docs/guide.md#android) | 尚未 |
+| **Fire TV**（Vega OS） | [Fire TV](docs/guide.md#fire-tv-with-vega-os) | ✅ 已游玩 |
+| **Windows** 10 以上 | [Windows](docs/guide.md#windows) | 已有画面和声音，仍在测试 |
+| **macOS** 12 以上（Apple 芯片） | [macOS](docs/guide.md#macos) | 尚未 |
+| **Linux** x64（Ubuntu 24.04 或更新） | [Linux](docs/guide.md#linux) | 少量 |
+| **iPhone、iPad**（iOS 16 以上） | [iOS](docs/guide.md#ios) | 尚未 |
 
-[安装、使用和疑难解答](docs/guide.md)（英语）·[测量结果](docs/findings/en.md)（英语）·[工作原理](docs/protocol/en.md)（英语）
+**首个版本正在准备中。** 完成后会放在[发布页面](https://github.com/monyuonyu/open-remoteplay/releases)，在此之前可以[自行构建](docs/building.md)（英语）。
+
+安装后选择“设置 PS5”，在索尼的页面登录 PSN，再输入 PS5 上显示的数字，然后点“开始游玩”即可。
+
+[使用和疑难解答](docs/guide.md#play)（英语）·[测量结果](docs/findings/en.md)（英语）·[工作原理](docs/protocol/en.md)（英语）
 
 ## 致谢
 

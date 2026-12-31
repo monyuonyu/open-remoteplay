@@ -31,12 +31,11 @@ Android アプリが動かない **Vega OS の Fire TV Stick** でも遊べま�
 
 試したら、[どうだったか教えてください](https://github.com/monyuonyu/open-remoteplay/issues)。
 
-<details><summary><b>Android</b></summary>
+### Android
 
 端末で APK を開きます。Android に聞かれたら、ブラウザやファイル管理アプリからのインストールを許可してください。
-</details>
 
-<details><summary><b>Vega OS の Fire TV</b></summary>
+### Vega OS の Fire TV
 
 Amazon のストアには無いので、パソコンから入れます。Amazon の道具と、無料の
 [Amazon 開発者アカウント](https://developer.amazon.com) を使います。
@@ -56,31 +55,26 @@ Amazon のストアには無いので、パソコンから入れます。Amazon 
 
 ブラウザでサインインできないので、最初に **PSN のアカウント番号** を聞かれます。登録済みの Android 版の open-remoteplay で
 見るか、パソコンで [tools/psn_account_id.py](../tools/psn_account_id.py) を動かして調べてください。
-</details>
 
-<details><summary><b>Windows</b></summary>
+### Windows
 
 zip を展開して `open-remoteplay.exe` を開きます。署名が無いので、Windows に止められたら
 「詳細情報 → 実行」を選びます。ファイアウォールに聞かれたら、プライベートネットワークを許可してください。
-</details>
 
-<details><summary><b>macOS</b></summary>
+### macOS
 
 zip を展開してアプリを開きます。Apple の署名が無いので、初めは開けません。
 「システム設定 → プライバシーとセキュリティ → このまま開く」を選びます。ローカルネットワーク上の機器を探すのも許可してください。
-</details>
 
-<details><summary><b>Linux</b></summary>
+### Linux
 
 展開して `./open-remoteplay` を動かします。VA-API のライブラリ（Debian・Ubuntu では `libva2` と `libva-drm2`）と
 curl、Ubuntu 24.04 と同じかより新しい環境が要ります。古い環境では[自分でビルド](building.md)してください。
-</details>
 
-<details><summary><b>iOS</b></summary>
+### iOS
 
 署名していないファイルです。Sideloadly や AltStore などを使い、自分の Apple アカウントで署名するか、
 Xcode で[ビルド](building.md)してください。無料のアカウントでは、1週間ごとに入れ直しが要ります。
-</details>
 
 ## 遊ぶ
 

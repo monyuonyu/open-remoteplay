@@ -15,10 +15,21 @@ It also runs on Fire TV Sticks with Vega OS, where Android apps don't.
 
 ## Use it
 
-The first version is being prepared, and will be on the [releases page](https://github.com/monyuonyu/open-remoteplay/releases).
-**Tried with a real PS5 on Android, Fire TV and Linux. Windows, macOS and iPhone haven't been yet.**
+| | How to install | With a real PS5 |
+|---|---|---|
+| **Android** 8 or later, phones, tablets and TVs | [Android](docs/guide.md#android) | ✅ played a lot |
+| **Fire TV** with Fire OS 7 or later | [the same app](docs/guide.md#android) | not tried |
+| **Fire TV** with Vega OS | [Fire TV](docs/guide.md#fire-tv-with-vega-os) | ✅ played |
+| **Windows** 10 or later | [Windows](docs/guide.md#windows) | picture and sound; still being tried |
+| **macOS** 12 or later, Apple silicon | [macOS](docs/guide.md#macos) | not yet |
+| **Linux** x64, as new as Ubuntu 24.04 | [Linux](docs/guide.md#linux) | a little |
+| **iPhone, iPad** with iOS 16 or later | [iOS](docs/guide.md#ios) | not yet |
 
-[Installing, playing, and when something doesn't work](docs/guide.md) · [What measuring a PS5 taught us](docs/findings/en.md) · [How it works](docs/protocol/en.md) · [Building it](docs/building.md)
+**The first version is being prepared.** The files will be on the [releases page](https://github.com/monyuonyu/open-remoteplay/releases); until then you can [build it yourself](docs/building.md).
+
+Once it's installed: *Set up a PS5*, sign in to PSN on Sony's page, and enter the number your PS5 shows. Then *Play*.
+
+[Playing, and when something doesn't work](docs/guide.md#play) · [What measuring a PS5 taught us](docs/findings/en.md) · [How it works](docs/protocol/en.md) · [Building it](docs/building.md)
 
 ## Thanks
 
