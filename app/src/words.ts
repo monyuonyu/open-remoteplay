@@ -49,6 +49,7 @@ const en = {
   keep: 'Keep playing',
   stop: 'Stop playing',
   rest: 'Put the PS5 in rest mode and stop',
+  create: 'Press CREATE (screenshots, video)',
   touchpad: 'CREATE stands in for the touchpad. Hold it and move the right stick to swipe',
 };
 export type Words = typeof en;
@@ -101,6 +102,7 @@ const ja: Words = {
   keep: '続ける',
   stop: '遊ぶのを終わる',
   rest: 'PS5 をスタンバイにして終わる',
+  create: 'CREATE を押す（スクリーンショット・録画）',
   touchpad: 'タッチパッドの代わりは CREATE。押したまま右スティックで、なぞる操作',
 };
 

@@ -319,12 +319,13 @@ const Register = ({onDone, onAccount}: {onDone: (message: string) => void; onAcc
 const firstSteps = [words.find, words.connect, words.picture];
 
 // Over the game. It goes on behind this.
-const Menu = ({quality, meter, onQuality, onMeter, onKeep, onStop, onRest}: {
+const Menu = ({quality, meter, onQuality, onMeter, onKeep, onCreate, onStop, onRest}: {
   quality: Quality;
   meter: boolean;
   onQuality: (quality: Quality) => void;
   onMeter: () => void;
   onKeep: () => void;
+  onCreate: () => void;
   onStop: () => void;
   onRest: () => void;
 }) => (
@@ -335,6 +336,7 @@ const Menu = ({quality, meter, onQuality, onMeter, onKeep, onStop, onRest}: {
         <Qualities quality={quality} onQuality={onQuality} />
         <MeterChoice meter={meter} onMeter={onMeter} />
       </View>
+      <Choice label={words.create} onPress={onCreate} />
       <Choice label={words.stop} onPress={onStop} />
       <Choice label={words.rest} onPress={onRest} />
       <Text style={[styles.hint, styles.centred]}>{words.touchpad}</Text>
@@ -496,6 +498,12 @@ const Game = ({quality, meter, menu, onQuality, onMeter, onMenu, onLeave, lastCi
           }}
           onMeter={onMeter}
           onKeep={() => onMenu(false)}
+          onCreate={() => {
+            onMenu(false);
+            // Once the controller is the game's again.
+            setTimeout(() => native.setPad(Button.create, 0, 0, 0, 0, 0, 0), 300);
+            setTimeout(() => native.setPad(0, 0, 0, 0, 0, 0, 0), 450);
+          }}
           onStop={() => leave('')}
           onRest={() => {
             native.restAtTheEnd();
