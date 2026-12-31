@@ -20,7 +20,7 @@ It also runs on Fire TV Sticks with Vega OS, where Android apps don't.
 | **Android** 8 or later, phones, tablets and TVs | [Android](docs/guide.md#android) | ✅ played a lot |
 | **Fire TV** with Fire OS 7 or later | [the same app](docs/guide.md#android) | not tried |
 | **Fire TV** with Vega OS | [Fire TV](docs/guide.md#fire-tv-with-vega-os) | ✅ played |
-| **Windows** 10 or later | [Windows](docs/guide.md#windows) | picture and sound; still being tried |
+| **Windows** 10 or later | [Windows](docs/guide.md#windows) | ✅ picture and sound at 60 fps, waking it and putting it to rest |
 | **macOS** 12 or later, Apple silicon | [macOS](docs/guide.md#macos) | not yet |
 | **Linux** x64, as new as Ubuntu 24.04 | [Linux](docs/guide.md#linux) | a little |
 | **iPhone, iPad** with iOS 16 or later | [iOS](docs/guide.md#ios) | not yet |

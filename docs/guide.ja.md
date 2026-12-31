@@ -25,7 +25,7 @@ Android アプリが動かない **Vega OS の Fire TV Stick** でも遊べま�
 | Android 8 以降、Fire OS 7 以降 | `…-android.apk` | Galaxy Note10+ と S26 Ultra。Fire OS の端末は未確認 | できる |
 | Vega OS の Fire TV | `…-firetv.vpkg` | Fire TV Stick（Vega OS 2.1） | まだ |
 | Linux | `…-linux-x64.tar.gz` | Ubuntu で少しだけ | まだ |
-| Windows 10 以降 | `…-windows-x64.zip` | **PS5 とはまだ試していない** | まだ |
+| Windows 10 以降 | `…-windows-x64.zip` | 1台で確認 | まだ |
 | macOS 12 以降（Apple シリコン） | `…-macos-arm64.zip` | **PS5 とはまだ試していない** | まだ |
 | iOS 16 以降 | `…-ios-unsigned.ipa` | **仮想の iPhone だけ** | 作ったが未確認 |
 

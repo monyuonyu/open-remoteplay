@@ -20,7 +20,7 @@
 | **Android** 8 以上（手机、平板、电视） | [Android](docs/guide.md#android) | ✅ 长时间游玩 |
 | **Fire TV**（Fire OS 7 以上） | [与 Android 相同](docs/guide.md#android) | 尚未 |
 | **Fire TV**（Vega OS） | [Fire TV](docs/guide.md#fire-tv-with-vega-os) | ✅ 已游玩 |
-| **Windows** 10 以上 | [Windows](docs/guide.md#windows) | 已有画面和声音，仍在测试 |
+| **Windows** 10 以上 | [Windows](docs/guide.md#windows) | ✅ 60fps 画面和声音，唤醒与待机 |
 | **macOS** 12 以上（Apple 芯片） | [macOS](docs/guide.md#macos) | 尚未 |
 | **Linux** x64（Ubuntu 24.04 或更新） | [Linux](docs/guide.md#linux) | 少量 |
 | **iPhone、iPad**（iOS 16 以上） | [iOS](docs/guide.md#ios) | 尚未 |

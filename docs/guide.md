@@ -26,7 +26,7 @@ This is an early version. What has and hasn't been tried:
 | Android 8+, Fire OS 7+ | `…-android.apk` | Galaxy Note10+ and S26 Ultra; no Fire OS device yet | yes |
 | Fire TV with Vega OS | `…-firetv.vpkg` | Fire TV Stick, Vega OS 2.1 | not yet |
 | Linux | `…-linux-x64.tar.gz` | a little, on Ubuntu | not yet |
-| Windows 10+ | `…-windows-x64.zip` | **not with a PS5 yet** | not yet |
+| Windows 10+ | `…-windows-x64.zip` | on one computer | not yet |
 | macOS 12+ (Apple silicon) | `…-macos-arm64.zip` | **not with a PS5 yet** | not yet |
 | iOS 16+ | `…-ios-unsigned.ipa` | **only on the simulator** | made, not tried |
 

@@ -10,5 +10,5 @@ What has been tried on real devices, and what hasn't, is in the
 - In ten languages: English, Japanese, Chinese (simplified and traditional), Korean, German, French, Spanish, Portuguese and Italian.
   All but the first two were translated by an AI and not yet looked over by a native speaker: corrections to `translations/` are welcome
 
-**Not yet tried with a PS5: Windows, macOS and iOS.** Please
+**Not yet tried with a PS5: macOS and iOS.** Please
 [tell us how it goes](https://github.com/monyuonyu/open-remoteplay/issues).

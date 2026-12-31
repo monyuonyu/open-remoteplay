@@ -20,7 +20,7 @@ Android アプリが動かない、Vega OS の Fire TV Stick でも動きます�
 | **Android** 8 以降（スマホ・タブレット・テレビ） | [Android](docs/guide.ja.md#android) | ✅ たくさん遊んだ |
 | **Fire TV**（Fire OS 7 以降） | [Android と同じ](docs/guide.ja.md#android) | まだ |
 | **Fire TV**（Vega OS） | [Fire TV](docs/guide.ja.md#vega-os-の-fire-tv) | ✅ 遊べた |
-| **Windows** 10 以降 | [Windows](docs/guide.ja.md#windows) | 映像と音は出た。試験の途中 |
+| **Windows** 10 以降 | [Windows](docs/guide.ja.md#windows) | ✅ 映像と音（60fps）、起こす・スタンバイにする |
 | **macOS** 12 以降（Apple シリコン） | [macOS](docs/guide.ja.md#macos) | まだ |
 | **Linux** x64（Ubuntu 24.04 と同じかより新しい） | [Linux](docs/guide.ja.md#linux) | 少しだけ |
 | **iPhone・iPad**（iOS 16 以降） | [iOS](docs/guide.ja.md#ios) | まだ |
